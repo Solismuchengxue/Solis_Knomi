@@ -1,6 +1,11 @@
 #pragma once
 #include "AbstractPage.h"
 
+#ifdef KNOMI_OTA_GUARD
+#include "ota/FirmwareUpload.h"
+#include "ota/OtaGuard.h"
+#endif
+
 class UpdatePost : public AbstractPage {
 private:
   UpdateProgress *updateProgress;
@@ -11,6 +16,26 @@ public:
   }
 
   esp_err_t handler(httpd_req_t *req) override {
+#ifdef KNOMI_OTA_GUARD
+    const bool recovery = !OtaGuard::canUpdate();
+    if (recovery && !OtaGuard::canRecover(HttpBasicAuth::configured())) {
+      httpd_resp_set_status(req, "409 Conflict");
+      httpd_resp_sendstr(req, "OTA not ready");
+      return ESP_FAIL;
+    }
+    char type[128] = {};
+    if (httpd_req_get_hdr_value_str(req, "Content-Type", type, sizeof(type)) != ESP_OK ||
+        !FirmwareUpload::receive(type, req->content_len, [req](char *data, size_t n) {
+          return httpd_req_recv(req, data, n);
+        }, Update, *updateProgress, recovery)) {
+      httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Incomplete or invalid firmware");
+      return ESP_FAIL;
+    }
+    httpd_resp_sendstr(req, "OK");
+    delay(200);
+    ESP.restart();
+    return ESP_OK;
+#else
     String errorCode = HTTPD_200;
     String errorText = "OK";
 
@@ -46,7 +71,7 @@ public:
               return (ReadCallback) nullptr;
             }
 
-            LV_LOG_INFO("UpdateProgress %i / %i", updateProgress->current, updateProgress->total);
+            LV_LOG_INFO("UpdateProgress %i / %i", updateProgress->current.load(), updateProgress->total.load());
             if (!updateProgress->waitForCanWrite()) {
               errorCode = HTTPD_500;
               errorText = "Internal error.";
@@ -93,5 +118,6 @@ public:
     }
 
     return ESP_OK;
+#endif
   }
 };

@@ -41,6 +41,7 @@ class NativeAuthTests(unittest.TestCase):
         exe = build / "http_auth_tests.exe"
         cmd = [str(compiler), "/nologo", "/EHsc", "/std:c++20", "/MD", "/W4", "/D_CRT_SECURE_NO_WARNINGS",
             *[f"/I{p}" for p in includes], f"/I{ROOT / 'tests/http_auth/shims'}",
+            f"/I{ROOT / 'src'}",
             f"/I{ROOT / 'src/network'}", f"/I{ROOT / '.pio/libdeps/knomiv1-4mb/ArduinoJson/src'}", f"/I{build}", str(ROOT / "tests/http_auth/test_auth.cpp"),
             str(ROOT / "src/network/HttpBasicAuth.cpp"), f"/Fe:{exe}", "/link",
             *[f"/LIBPATH:{p}" for p in libs], "bcrypt.lib", "crypt32.lib"]
@@ -50,6 +51,13 @@ class NativeAuthTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("PASS:", result.stdout)
         print(result.stdout.strip())
+
+    def test_wifi_secrets_not_logged(self):
+        for file in ["network/WifiStation.h", "network/pages/ApiConfigWifiPost.h"]:
+            source = (ROOT / "src" / file).read_text()
+            for call in re.findall(r"LV_LOG_\w+\([^;]+;", source):
+                self.assertNotRegex(call, r"getPsk\(|pass\.c_str\(")
+        self.assertNotIn("ets_printf(buf)", (ROOT / "src/main.cpp").read_text())
 
     def test_http_routes_have_one_common_registration_point(self):
         sources = list((ROOT / "src").rglob("*.h")) + list((ROOT / "src").rglob("*.cpp"))

@@ -7,6 +7,7 @@ class KnomiWebServer;
 class AbstractPage {
 private:
   httpd_uri_t handlerInfo{};
+  bool registered = false;
 
   static int findString(const char *buf, uint size, const char *string) {
     int foundPos = -1;
@@ -25,42 +26,21 @@ private:
     return foundPos;
   }
 
-  static void btox(char *xp, const char *bb, int n) {
-    const char xx[] = "0123456789ABCDEF";
-    while (--n >= 0)
-      xp[n] = xx[(bb[n >> 1] >> ((1 - (n & 1)) << 2)) & 0xF];
-  }
-
-  static inline void dump_buf(const char *buf, int size = 512) {
-    char *debug = new char[size * 2 + 1];
-    memset(debug, 0, size * 2 + 1);
-    btox(debug, buf, size * 2);
-    LV_LOG_INFO(debug);
-
-    delete[] debug;
-  }
-
   static uint advanceBuffer(httpd_req_t *req, char *buf, int bufferSize, uint currentPos, uint maxPos) {
     LV_LOG_DEBUG("Advance buffer from %i", currentPos);
     uint copyStart = currentPos;
     uint copyLength = maxPos - copyStart;
     if (copyStart > 0 && copyLength > 0) {
       LV_LOG_DEBUG("Moving buffer from %i - %i bytes", copyStart, copyLength);
-      char *newBuf = new char[bufferSize];
-      memcpy(newBuf, buf + copyStart, copyLength);
-      memcpy(buf, newBuf, copyLength);
-      delete[] newBuf;
+      memmove(buf, buf + copyStart, copyLength);
     }
     int bytesRead;
     do {
       bytesRead = httpd_req_recv(req, buf + copyLength, bufferSize - copyLength);
       LV_LOG_DEBUG("Bytes read %i into offset %i, up to %i", bytesRead, copyLength, bufferSize - copyLength);
+      if (bytesRead < 0) return 0;
       copyLength += bytesRead;
     } while (bytesRead != 0 && copyLength < bufferSize);
-
-#if DEBUG
-    dump_buf(buf);
-#endif
 
     LV_LOG_DEBUG("Advanced buffer from %i to %i", currentPos, copyLength);
     return copyLength;
@@ -90,7 +70,6 @@ protected:
     httpd_req_get_hdr_value_str(req, param.c_str(), contentType, len + 1);
     String header = String(contentType);
     delete[] contentType;
-    LV_LOG_DEBUG("Got %s", contentType);
     return header;
   }
 
@@ -146,10 +125,12 @@ protected:
         pos = 0;
 
         int posDisp = findString(buf, read, "Content-Disposition:");
+        if (posDisp < 0) break;
         int posDispEnd = findString(buf + posDisp, read - posDisp, "\r\n");
         int content = findString(buf, read, "\r\n\r\n");
         LV_LOG_DEBUG("CD poses %i %i %i", posDisp, posDispEnd, content);
-        if (posDisp >= 0) {
+        if (posDispEnd < 0 || content < posDisp + posDispEnd) break;
+        {
           pos = content + 4;
 
           auto pair = parseContentDisposition(buf, posDisp, posDispEnd);
@@ -229,6 +210,7 @@ protected:
 
     LV_LOG_INFO("Registering %s %s", http_method_str(method), path);
     esp_err_t i = httpd_register_uri_handler(server, &handlerInfo);
+    registered = i == ESP_OK;
     if (i != ESP_OK) {
       LV_LOG_WARN("Failed to register uri %s: %s", path, esp_err_to_name(i));
     }
@@ -239,4 +221,7 @@ protected:
   }
 
   virtual esp_err_t handler(httpd_req_t *request) = 0;
+
+public:
+  bool isRegistered() const { return registered; }
 };

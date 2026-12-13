@@ -93,6 +93,7 @@ void HttpBasicAuth::begin() {
   nvs_close(handle);
 }
 
+bool HttpBasicAuth::healthy() { return state != State::Locked; }
 bool HttpBasicAuth::configured() { return state == State::Ready; }
 
 bool HttpBasicAuth::setPassword(const char *password, size_t length) {

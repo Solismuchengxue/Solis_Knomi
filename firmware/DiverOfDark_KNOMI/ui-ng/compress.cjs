@@ -38,11 +38,11 @@ ${addLineBreaks(BUNDLE_PAGE)}
 `;
 
 FS.writeFileSync(
-    path.resolve(__dirname, "../src/generated/knomiWebpage.h"),
+    path.resolve(__dirname, "../src/generated/knomiWebpageV12.h"),
     FILE,
 );
 console.log(
-    `[Generated] Generated webpage to knomiWebpage.h: ${(
+    `[Generated] Generated webpage to knomiWebpageV12.h: ${(
         BUNDLE_PAGE.length / 1024
     ).toFixed(2)}KB`,
 );

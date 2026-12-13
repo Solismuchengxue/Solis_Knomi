@@ -1,132 +1,73 @@
 <script lang="ts">
+    import { onMount } from "svelte";
     import prettyBytes from "pretty-bytes";
-    import { active, Route } from "tinro";
+    import { groups } from "../theme";
     import ThemeFile from "./ThemeFile.svelte";
     import { locale } from "../locale";
     import { t } from "../i18n";
 
-    interface ListFilesResponse {
-        total: number;
-        used: number;
-        files: FileInfo[];
-    }
-
-    interface FileInfo {
-        name: string;
-        size: number;
-    }
-
-    let filesList: ListFilesResponse | null = null;
-    var isSaving = false;
-    let currentLocale: import("../i18n").Locale = "en";
-    locale.subscribe((v) => (currentLocale = v));
-    var accentColor = "";
-    var backgroundColor = "";
-    export let hash = "master";
+    export let accentColor: string;
+    export let backgroundColor: string;
+    export let notice: (text:string) => void;
+    export let busy = false;
+    let group = 0;
+    let data: {total:number; used:number; files:{name:string; size:number}[]} | null = null;
+    let failed = false;
+    $: zh = $locale === "zh";
 
     async function load() {
-        let themeConfig = await fetch("/api/status");
-        let themeJson = await themeConfig.json();
-        accentColor = themeJson.accentColor;
-        backgroundColor = themeJson.backgroundColor;
-
-        let response = await fetch("/api/listFiles");
-        let json = await response.json();
-        filesList = json;
-        filesList!.files = filesList?.files.filter((f) => f.name)!;
-        filesList!.files.sort((a, b) => a.name.localeCompare(b.name));
+        failed = false;
+        try {
+            const res = await fetch("/api/listFiles", {cache:"no-store"});
+            if (!res.ok) throw Error();
+            data = await res.json();
+        } catch { failed = true; }
     }
+    onMount(load);
 
-    function getFile(filesList: ListFilesResponse, filename: string) {
-        return filesList!.files.filter((t) => t.name == filename)[0];
+    async function save() {
+        if (busy) return;
+        busy = true;
+        const body = new FormData();
+        body.append("accentColor",accentColor);
+        body.append("backgroundColor",backgroundColor);
+        try {
+            const res = await fetch("/api/themeConfig", {method:"POST",body});
+            if (!res.ok) throw Error();
+            notice(zh ? "已保存" : "Saved");
+        } catch { notice(zh ? "保存失败" : "Save failed"); }
+        finally { busy = false; }
     }
-
-    async function saveThemeConfig() {
-        isSaving = true;
-        const data = new FormData();
-        data.append("accentColor", accentColor);
-        data.append("backgroundColor", backgroundColor);
-
-        const res = await fetch("/api/themeConfig", {
-            method: "POST",
-            body: data,
-        });
-        if (res.status == 200) {
-            isSaving = false;
-            router.goto("/theme");
-        } else if (res.status == 500) {
-            const error = res.json().error;
-            alert(error);
-        }
-        isSaving = false;
-    }
-
-    load();
 </script>
 
-<div>
-    {#if !filesList}
-        <div aria-busy="true">{t("loading", currentLocale)}</div>
+<div data-panel="theme">
+    <div class="kcolors">
+        <label>{t("ui_bg_color",$locale)}<input type="color" bind:value={backgroundColor} disabled={busy}/></label>
+        <label>{t("ui_accent_color",$locale)}<input type="color" bind:value={accentColor} disabled={busy}/></label>
+        <button class="kcta" disabled={busy} on:click={save}>{t("save",$locale)}</button>
+    </div>
+    {#if failed}
+        <button on:click={load}>{zh ? "读取失败，重试" : "Read failed. Retry"}</button>
+    {:else if data}
+        <div class="kusage">
+            <span>{t("used_space",$locale)} <b>{prettyBytes(data.used)}</b> / {prettyBytes(data.total)}</span>
+            <b>{Math.round(100*data.used/(data.total||1))}%</b>
+        </div>
+        <progress id="kspace" value={data.used} max={data.total||1} aria-label={t("used_space",$locale)}></progress>
+        <div class="ktabs">
+            {#each (zh ? ["打印状态","设备动作","系统状态"] : ["Printing","Actions","System"]) as label,i}
+                <button aria-pressed={group===i} disabled={busy} on:click={() => group = i}>{label}</button>
+            {/each}
+        </div>
+        {#key group}
+            <div id="klist">
+                {#each groups[group] as entry (entry.name)}
+                    <ThemeFile {entry} bind:busy {notice} {load} available={data.total-data.used-8192}
+                        size={data.files.find(file => file.name === entry.name)?.size ?? -1}/>
+                {/each}
+            </div>
+        {/key}
     {:else}
-        <Route path="/:filename" let:meta>
-            <ThemeFile
-                filename={getFile(filesList, meta.params.filename).name}
-                {hash}
-                size={getFile(filesList, meta.params.filename).size}
-                usedSize={filesList.used}
-                totalSize={filesList.total}
-                on:uploaded={load}
-            />
-        </Route>
-        <Route path="/">
-            <form on:submit|preventDefault={saveThemeConfig}>
-                <label class="input">
-                    <span>{t("ui_bg_color", currentLocale)}</span>
-                    <input
-                        disabled={isSaving}
-                        type="color"
-                        bind:value={backgroundColor}
-                    />
-                </label>
-                <label class="input">
-                    <span>{t("ui_accent_color", currentLocale)}</span>
-                    <input
-                        disabled={isSaving}
-                        type="color"
-                        bind:value={accentColor}
-                    />
-                </label>
-                <button disabled={isSaving || null} type="submit">{t("save", currentLocale)}</button>
-            </form>
-            <table role="grid" class="striped">
-                <thead>
-                    <tr>
-                        <th scope="col">{t("filename", currentLocale)}</th>
-                        <th scope="col">{t("size", currentLocale)}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {#each filesList.files as file}
-                        <tr>
-                            <td
-                                ><a href="/theme/{file.name}" use:active
-                                    >{file.name}</a
-                                ></td
-                            >
-                            <td
-                                >{file.size == -1
-                                    ? t("missing", currentLocale)
-                                    : prettyBytes(file.size)}</td
-                            >
-                        </tr>
-                    {/each}
-                </tbody>
-            </table>
-            <div></div>
-        </Route>
-
-        {t("used_space", currentLocale)} {prettyBytes(filesList.used)} / {prettyBytes(
-            filesList.total,
-        )} <progress value={filesList.used} max={filesList.total}></progress>
+        {t("loading",$locale)}
     {/if}
 </div>

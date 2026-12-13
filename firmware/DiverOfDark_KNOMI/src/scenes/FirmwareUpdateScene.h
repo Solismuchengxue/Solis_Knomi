@@ -22,8 +22,9 @@ public:
   }
 
   void Tick() override {
-    if (progress->total > 0) {
-      auto value = (int16_t)(100.0 * progress->current / progress->total);
+    int total = progress->total;
+    if (total > 0) {
+      auto value = (int16_t)(100.0 * progress->current / total);
       String result = String(value) + "%";
       text->setText(result);
       arc->setProgress(value);

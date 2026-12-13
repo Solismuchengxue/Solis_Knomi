@@ -1,194 +1,100 @@
 <script lang="ts">
-    import { active, Route, router } from "tinro";
-    import { onDestroy } from "svelte";
+    import { onMount } from "svelte";
     import voronLogo from "./assets/voron.svg";
-    import wifiBad from "./assets/wifi-1.svg";
-    import wifiBarely from "./assets/wifi-2.svg";
-    import wifiMiddle from "./assets/wifi-3.svg";
-    import wifiOk from "./assets/wifi-4.svg";
-    import wifiProtected from "./assets/protected.svg";
-    import prettyBytes from "pretty-bytes";
-    import SparkMD5 from "spark-md5/spark-md5";
+    import { firmwareForm, uploadResult } from "./firmwareForm";
     import Theme from "./components/Theme.svelte";
     import Password from "./components/Password.svelte";
-    import semver from "semver";
+    import Macros from "./components/Macros.svelte";
+    import { latestUpdate, repoUrl, repository } from "./release";
     import { locale } from "./locale";
     import { t } from "./i18n";
 
+    const pages = ["setup", "update", "theme", "macro"];
+    function currentPage() {
+        const name = location.hash.split("/")[1];
+        return pages.includes(name) ? name : "setup";
+    }
+    let page = currentPage();
+    let revealed = false, focused = false, ready = false, failed = false;
+    let isSaving = false, authBusy = false, themeBusy = false;
+    let ssid = "", pass = "", ip = "", hostname = "", printProgressMethod = "";
+    let skipStandbyAlternation = false;
+    let firmwareVersion = "", availableUpdate = "", appOnly = false;
+    let backgroundColor = "", accentColor = "";
+    let networks: {name:string; signal:number}[] = [];
+    let message = "", timer: number;
+    let otaProgress = false, otaSuccess = false, unknownOutcome = false;
+    let otaPercentage = 0, otaError = "";
+    let selectedFile: File | null = null;
     let fileinput: HTMLInputElement;
-    let selectedFile: File | null;
+    $: zh = $locale === "zh";
+    $: locked = isSaving || authBusy || themeBusy || otaProgress || otaSuccess || unknownOutcome;
 
-    var ssid = "";
-    var pass = "";
-    var ip = "";
-    var hostname = "";
-    var hash = "";
-    var device = "";
-    var branch = "";
-    var gitTimestamp = "";
-    var buildTimestamp = "";
-    var printProgressMethod = "";
-    var skipStandbyAlternation = false;
-
-    var isSaving = false;
-    var isWifiFocused = false;
-    // current locale — reactive store value bound here
-    let currentLocale: import("./i18n").Locale = "en";
-    locale.subscribe((v) => (currentLocale = v));
-
-    function toggleLang() {
-        locale.update((l) => (l === "en" ? "zh" : "en"));
-    }
-
-    var otaSuccess = false;
-    var otaError: string | null = null;
-    var otaProgress = false;
-    var otaPercentage = 0;
-    var otaKind = "";
-    var accentColor = "";
-    var backgroundColor = "";
-    var availableUpdate = "";
-    var networks = [];
-
-    var gateway = `ws://${window.location.hostname}/ws`;
-    var websocket;
-
-    var interval: number;
-
-    router.mode.hash();
-
-    async function load() {
-        let response = await fetch("/api/status");
-        let json = await response.json();
-
-        ssid = json.ssid;
-        pass = json.pass;
-        ip = json.ip;
-        hostname = json.hostname;
-        hash = json.hash;
-        branch = json.branch;
-        device = json.device;
-        gitTimestamp = new Date(json.gitTimestamp).toLocaleString();
-        buildTimestamp = new Date(json.buildTimestamp).toLocaleString();
-        accentColor = json.accentColor;
-        backgroundColor = json.backgroundColor;
-        printProgressMethod = json.printProgressMethod;
-        skipStandbyAlternation = json.skipStandbyAlternation;
-        initWebSocket();
-        checkForUpdates();
-        fetchNetworks();
-        onDestroy(() => clearTimeout(interval));
-    }
-
-    function setWifi(name: string) {
-        ssid = name;
-        return false;
-    }
-
-    async function fetchNetworks() {
-        if (window.location.hash.endsWith("/setup")) {
-            let response = await fetch("/api/scanWifi");
-            let json = await response.json();
-            networks = json;
+    function changePage() {
+        if (locked) {
+            history.replaceState(null, "", "#/" + page);
+            return;
         }
-
-        interval = setTimeout(
-            fetchNetworks,
-            !networks || networks.length == 0 ? 1000 : 10000,
-        );
+        revealed = focused = false;
+        message = "";
+        page = currentPage();
+        if (page === "setup" && ready) scan();
     }
 
-    function getLocalStorageWithExpiry(key: string) {
-        let data = localStorage.getItem(key);
+    function notice(text: string) {
+        message = text;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => message = "", 2600);
+    }
 
-        if (data) {
-            let item = JSON.parse(data);
-            let now = new Date();
+    let scanning = false;
+    async function scan() {
+        if (page !== "setup" || locked || scanning) return;
+        scanning = true;
+        try {
+            const res = await fetch("/api/scanWifi");
+            if (res.ok) networks = await res.json() || [];
+        } catch { networks = []; }
+        finally { scanning = false; }
+    }
 
-            if (now.getTime() > item.expiry) {
-                localStorage.removeItem(key);
-                return null;
-            }
-
-            return item.value;
+    onMount(() => {
+        let stopped = false, interval = 0, retry = 0;
+        let socket: WebSocket | undefined;
+        function connect() {
+            if (stopped || otaSuccess || unknownOutcome) return;
+            socket = new WebSocket("ws://" + location.host + "/ws");
+            socket.onclose = () => { if (!stopped) retry = window.setTimeout(connect, 2000); };
         }
-
-        return null;
-    }
-
-    function setLocalStorageWithExpiry(key: string, value: any, ttl: number) {
-        let now = new Date();
-        let item = {
-            value: value,
-            expiry: now.getTime() + ttl,
+        async function load() {
+            const res = await fetch("/api/status", { cache:"no-store" });
+            if (!res.ok) throw Error();
+            const json = await res.json();
+            if (stopped) return;
+            ({ssid,pass,ip,hostname,firmwareVersion,appOnly,printProgressMethod,skipStandbyAlternation} = json);
+            const color = (hex:string) => "#" + hex.replace(/^#/,"").padStart(6,"0");
+            backgroundColor = color(json.backgroundColor);
+            accentColor = color(json.accentColor);
+            ready = true;
+            latestUpdate(firmwareVersion).then(tag => availableUpdate = tag);
+            connect();
+            scan();
+            interval = window.setInterval(scan, 10000);
+        }
+        load().catch(() => failed = true);
+        return () => {
+            stopped = true;
+            socket?.close();
+            window.clearInterval(interval);
+            window.clearTimeout(timer);
+            window.clearTimeout(retry);
         };
-
-        let payload = JSON.stringify(item);
-        console.log("Setting key=" + key + " value=" + payload);
-
-        localStorage.setItem(key, payload);
-    }
-
-    async function checkForUpdates() {
-        let lastCheck = getLocalStorageWithExpiry("availableUpdate");
-        var currentRelease = branch;
-        if (currentRelease.startsWith("v")) {
-            currentRelease = currentRelease.substring(1);
-        }
-
-        if (lastCheck != null) {
-            console.log("Cached update check available");
-
-            if (semver.valid(currentRelease) && semver.valid(lastCheck)) {
-                if (semver.gt(lastCheck, currentRelease)) {
-                    availableUpdate = lastCheck;
-                }
-            } else {
-                console.log("Already upto date");
-            }
-        } else {
-            console.log("Checking for updates");
-            let response = await fetch(
-                "https://api.github.com/repos/DiverOfDark/KNOMI/releases/latest",
-            );
-            let res = await response.json();
-            let latestRelease = res.name;
-
-            if (latestRelease.startsWith("v")) {
-                latestRelease = latestRelease.substring(1);
-            }
-
-            console.log(currentRelease);
-            if (semver.valid(currentRelease) && semver.valid(latestRelease)) {
-                setLocalStorageWithExpiry(
-                    "availableUpdate",
-                    res.name,
-                    60 * 1000 * 60,
-                );
-
-                if (semver.gt(latestRelease, currentRelease)) {
-                    availableUpdate = res.name;
-                } else {
-                    console.log("Already upto date");
-                }
-            }
-        }
-    }
-
-    function initWebSocket() {
-        console.log("Trying to open a WebSocket connection…");
-        websocket = new WebSocket(gateway);
-        websocket.onopen = () => console.log("Connection opened");
-        websocket.onclose = () => {
-            console.log("Connection closed");
-            setTimeout(initWebSocket, 2000);
-        };
-        websocket.onmessage = (event) => console.log(event.data);
-    }
+    });
 
     async function saveSetup() {
+        if (locked) return;
         isSaving = true;
-        console.log(ssid + "/" + pass + "/" + ip);
+        revealed = false;
         const data = new FormData();
         data.append("ssid", ssid);
         data.append("pass", pass);
@@ -200,546 +106,144 @@
         );
         data.append("hostname", hostname);
 
-        const res = await fetch("/api/configwifi", {
-            method: "POST",
-            body: data,
-        });
-        if (res.status == 200) {
-            isSaving = false;
-            router.goto("/setupdone");
-        } else if (res.status == 500) {
-            const error = (await res.json()).error;
-            alert(error);
-        }
-        isSaving = false;
-    }
-
-    const onFileSelected = (e: Event) => {
-        selectedFile = e.target!.files[0];
-    };
-
-    function retryOTA() {
-        otaError = null;
-        otaSuccess = false;
-        otaUpdate();
-    }
-
-    function clear() {
-        otaError = null;
-        otaSuccess = false;
-        otaProgress = false;
-        otaPercentage = 0;
-        selectedFile = null;
-    }
-
-    function fileMD5(file) {
-        return new Promise((resolve, reject) => {
-            const blobSlice =
-                File.prototype.slice ||
-                File.prototype.mozSlice ||
-                File.prototype.webkitSlice;
-            const chunkSize = 2097152; // Read in chunks of 2MB
-            const chunks = Math.ceil(file.size / chunkSize);
-            const spark = new SparkMD5.ArrayBuffer();
-            const fileReader = new FileReader();
-            let currentChunk = 0;
-
-            let loadNext = () => {
-                const start = currentChunk * chunkSize;
-                const end =
-                    start + chunkSize >= file.size
-                        ? file.size
-                        : start + chunkSize;
-
-                fileReader.readAsArrayBuffer(blobSlice.call(file, start, end));
-            };
-
-            fileReader.onload = (e) => {
-                spark.append(e.target!.result); // Append array buffer
-                currentChunk += 1;
-
-                if (currentChunk < chunks) {
-                    loadNext();
-                } else {
-                    const md5 = spark.end();
-                    resolve(md5);
-                }
-            };
-
-            fileReader.onerror = (e) => {
-                reject(e);
-            };
-
-            loadNext();
-        });
+        try {
+            const res = await fetch("/api/configwifi", {method:"POST", body:data});
+            if (!res.ok) throw Error();
+            notice(t("submit_success",$locale));
+        } catch { notice(zh ? "未确认保存，请检查连接" : "Check connection and settings"); }
+        finally { isSaving = false; }
     }
 
     async function otaUpdate() {
+        if (!selectedFile || !appOnly || locked) return;
+        otaError = "";
         otaProgress = true;
         otaPercentage = 0;
-        const formData = new FormData();
         const request = new XMLHttpRequest();
-
-        request.addEventListener("load", () => {
-            // request.response will hold the response from the server
-            if (request.status === 200) {
-                otaSuccess = true;
-            } else if (request.status !== 500) {
-                otaError = `[HTTP ERROR] ${request.statusText}`;
-            } else {
-                otaError = request.responseText;
-            }
+        function finish(status: number) {
+            const result = uploadResult(status);
+            unknownOutcome = result === "unknown";
+            otaSuccess = result === "received";
+            if (result === "rejected") otaError = "HTTP " + status;
             otaProgress = false;
-            otaPercentage = 0;
-        });
-
-        // Upload progress
-        request.upload.addEventListener("progress", (e) => {
-            otaPercentage = Math.trunc((e.loaded / e.total) * 100);
-        });
-
-        request.withCredentials = true;
-
-        fileMD5(selectedFile)
-            .then((md5) => {
-                formData.append("MD5", md5);
-                formData.append("size", selectedFile.size);
-                formData.append(otaKind, selectedFile, otaKind);
-                request.open("post", "/update");
-                request.send(formData);
-            })
-            .catch(() => {
-                otaError = t("err_unknown", currentLocale);
-                otaProgress = false;
-                otaPercentage = 0;
-            });
+        }
+        request.onload = () => finish(request.status);
+        request.onerror = request.onabort = request.ontimeout = () => finish(0);
+        request.upload.onprogress = e => {
+            if (e.lengthComputable) otaPercentage = Math.trunc((e.loaded / e.total) * 100);
+        };
+        try {
+            const body = await firmwareForm(selectedFile, "firmware");
+            request.open("POST", "/update");
+            request.send(body);
+        } catch { finish(0); }
     }
-
-    load();
 </script>
 
-<main>
-    <nav>
-        <ul>
-            <li>
-                <span class="logo"
-                    ><!-- eslint-disable -->{@html voronLogo}<!-- eslint-enable --></span
-                >
-                <a href="/setup" use:active disabled={otaProgress || null}
-                    >{t("nav_setup", currentLocale)}</a
-                >
-                <a href="/update" use:active>{t("nav_update", currentLocale)}</a>
-                <a href="/theme" use:active disabled={otaProgress || null}
-                    >{t("nav_theme", currentLocale)}</a
-                >
-            </li>
-            <li class="lang-switcher">
-                <button type="button" class="lang-btn" on:click={toggleLang}
-                    >{currentLocale === "en" ? "中文" : "English"}</button
-                >
-            </li>
-        </ul>
+<svelte:window on:hashchange={changePage} />
+<div id="ksolis" lang={$locale}>
+<div class="kphone">
+    <nav class="ktop" aria-label="KNOMI">
+        {@html voronLogo}
+        {#each pages as key}
+            <button data-page={key} aria-current={key === page ? "page" : undefined}
+                disabled={locked && key !== page} on:click={() => location.hash = "/" + key}>{t("nav_"+key,$locale)}</button>
+        {/each}
+        <button id="klang" on:click={() => $locale = zh ? "en" : "zh"}>{zh ? "English" : "中文"}</button>
     </nav>
-
-    <Route path="/" redirect="/setup" />
-    <Route path="/setup">
-        <div>
-            <form on:submit|preventDefault={saveSetup}>
-                <label class="input">
-                    <span>WiFi SSID</span>
-                    <div class="select-editable">
-                        <input
-                            disabled={isSaving || null}
-                            type="text"
-                            bind:value={ssid}
-                            on:focus={() => (isWifiFocused = true)}
-                            on:blur={() => (isWifiFocused = false)}
-                            style="margin-bottom: 0"
-                        />
-                        {#if !networks.length}
-                            <span aria-busy="true" class="wifiLoading"></span>
-                        {/if}
-                        <details class="dropdown" bind:open={isWifiFocused}>
-                            <summary
-                                style="display: none; margin: 0; padding:0;"
-                            ></summary>
-                            <ul>
-                                {#each networks as network}
-                                    <li>
-                                        <a
-                                            href="/#"
-                                            on:mousedown={() =>
-                                                setWifi(network.name)}
-                                            class="wifiNetworkItem"
-                                        >
-                                            <span class="wifiIcon"
-                                                ><!-- eslint-disable -->
-                                                {#if network.signal < -80}
-                                                    {@html wifiBarely}
-                                                {:else if network.signal < -70}
-                                                    {@html wifiBad}
-                                                {:else if network.signal < -60}
-                                                    {@html wifiMiddle}
-                                                {:else}
-                                                    {@html wifiOk}
-                                                {/if}
-                                                <!-- eslint-enable --></span
-                                            >
-                                            {#if !network.isPublic}
-                                                <span class="wifiProtected">
-                                                    <!-- eslint-disable -->
-                                                    {@html wifiProtected}
-                                                    <!-- eslint-enable -->
-                                                </span>
-                                            {/if}
-                                            <span>{network.name}</span>
-                                        </a>
-                                    </li>
-                                {/each}
-                            </ul>
-                        </details>
+    {#key page}
+    <main class="kbody">
+        {#if failed}
+            <button class="kchoose" on:click={() => location.reload()}>{zh ? "连接失败，重新加载" : "Connection failed. Reload"}</button>
+        {:else if !ready}
+            {t("loading",$locale)}
+        {:else if page === "setup"}
+            <form data-panel="setup" on:submit|preventDefault={saveSetup}>
+                <div class="kfield">
+                    <label for="kssid">WiFi SSID</label>
+                    <input id="kssid" type="text" bind:value={ssid} disabled={locked} autocomplete="off"
+                        on:focus={() => {focused = true; if(!networks.length) scan();}}
+                        on:blur={() => focused = false}/>
+                    {#if focused && networks.length}
+                        <div class="knet">
+                        {#each networks as network}
+                            <button type="button" on:mousedown|preventDefault
+                                on:click={() => {ssid = network.name; focused = false;}}>
+                                {network.name} <small>{network.signal} dBm</small>
+                            </button>
+                        {/each}
+                        </div>
+                    {/if}
+                </div>
+                <div class="kfield">
+                    <label for="kwifi">{t("wifi_pass",$locale)}</label>
+                    <div class="kwrap">
+                        <input id="kwifi" type={revealed ? "text" : "password"} value={pass}
+                            on:input={e => pass = e.currentTarget.value} disabled={locked}
+                            autocomplete="off" autocapitalize="none" spellcheck="false"/>
+                        <button type="button" id="keye" aria-controls="kwifi" aria-pressed={revealed}
+                            aria-label={revealed ? (zh ? "隐藏 WiFi 密码" : "Hide WiFi password") : (zh ? "显示 WiFi 密码" : "Show WiFi password")}
+                            on:click={() => revealed = !revealed}>
+                            <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true">
+                                <path d="M2 12Q12 -4 22 12Q12 28 2 12Z"/><circle cx="12" cy="12" r="3"/>
+                                {#if revealed}<path d="M3 3L21 21"/>{/if}
+                            </svg>
+                        </button>
                     </div>
-                </label>
-                <label class="input">
-                    <span>{t("wifi_pass", currentLocale)}</span>
-                    <input
-                        disabled={isSaving || null}
-                        type="text"
-                        bind:value={pass}
-                    />
-                </label>
-                <label class="input">
-                    <span>{t("klipper_ip", currentLocale)}</span>
-                    <input
-                        disabled={isSaving || null}
-                        type="text"
-                        bind:value={ip}
-                    />
-                </label>
-                <label class="input">
-                    <span>{t("knomi_hostname", currentLocale)}</span>
-                    <input
-                        disabled={isSaving || null}
-                        type="text"
-                        bind:value={hostname}
-                    />
-                </label>
-                <label class="input">
-                    <span>{t("progress_method", currentLocale)}</span>
-                    <select
-                        disabled={isSaving || null}
-                        type="text"
-                        bind:value={printProgressMethod}
-                    >
-                        <option value="file-relative"
-                            >{t("progress_file_relative", currentLocale)}</option
-                        >
-                        <option value="file-absolute">{t("progress_file_absolute", currentLocale)}</option>
-                        <option value="slicer">{t("progress_slicer", currentLocale)}</option>
-                        <option value="filament">{t("progress_filament", currentLocale)}</option>
+                </div>
+                <label class="kfield"><span>{t("klipper_ip",$locale)}</span><input disabled={locked} bind:value={ip}/></label>
+                <label class="kfield"><span>{t("knomi_hostname",$locale)}</span><input disabled={locked} bind:value={hostname}/></label>
+                <label class="kfield"><span>{t("progress_method",$locale)}</span>
+                    <select bind:value={printProgressMethod} disabled={locked}>
+                        {#each ["file-relative","file-absolute","slicer","filament"] as method}
+                            <option value={method}>{t("progress_"+method.replace("-","_"),$locale)}</option>
+                        {/each}
                     </select>
                 </label>
-                <label class="input">
-                    <input
-                        type="checkbox"
-                        bind:checked={skipStandbyAlternation}
-                    />
-                    <span>{t("skip_standby", currentLocale)}</span>
-                </label>
-                <br />
-                <button disabled={isSaving || null} type="submit">{t("save", currentLocale)}</button>
+                <label class="kcheck"><input type="checkbox" disabled={locked} bind:checked={skipStandbyAlternation}/>{t("skip_standby",$locale)}</label>
+                <button class="kcta" id="ksave" disabled={locked}>{t("save",$locale)}</button>
             </form>
-            <hr />
-            <Password lang={currentLocale} />
-        </div>
-    </Route>
-    <Route path="/setupdone">
-        <span> {t("submit_success", currentLocale)} </span>
-        <span> {t("close_page", currentLocale)} </span>
-    </Route>
-    <Route path="/update">
-        {#if otaSuccess}
-            <svg
-                width="32px"
-                height="32px"
-                style="vertical-align: middle;"
-                viewBox="0 0 24 24"
-                version="1.1"
-                xmlns="http://www.w3.org/2000/svg"
-                xmlns:xlink="http://www.w3.org/1999/xlink"
-            >
-                <g
-                    stroke="none"
-                    stroke-width="1"
-                    fill="none"
-                    fill-rule="evenodd"
-                >
-                    <rect id="bound" x="0" y="0" width="24" height="24" />
-                    <circle
-                        id="Oval-5"
-                        fill="#42BA96"
-                        opacity="0.3"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                    />
-                    <path
-                        d="M16.7689447,7.81768175 C17.1457787,7.41393107 17.7785676,7.39211077 18.1823183,7.76894473 C18.5860689,8.1457787 18.6078892,8.77856757 18.2310553,9.18231825 L11.2310553,16.6823183 C10.8654446,17.0740439 10.2560456,17.107974 9.84920863,16.7592566 L6.34920863,13.7592566 C5.92988278,13.3998345 5.88132125,12.7685345 6.2407434,12.3492086 C6.60016555,11.9298828 7.23146553,11.8813212 7.65079137,12.2407434 L10.4229928,14.616916 L16.7689447,7.81768175 Z"
-                        id="Path-92"
-                        fill="#42BA96"
-                    />
-                </g>
-            </svg>
-            <span style="vertical-align: middle;"> {t("ota_success", currentLocale)} </span>
-            <br />
-            <br />
-            <button type="button" on:click={clear}>
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    class="pt-1"
-                    width="16px"
-                    height="16px"
-                    viewBox="0 0 24 24"
-                >
-                    <g data-name="Layer 2">
-                        <g data-name="arrow-back">
-                            <rect
-                                width="24"
-                                height="24"
-                                transform="rotate(90 12 12)"
-                                opacity="0"
-                            />
-                            <path
-                                fill="currentColor"
-                                d="M19 11H7.14l3.63-4.36a1 1 0 1 0-1.54-1.28l-5 6a1.19 1.19 0 0 0-.09.15c0 .05 0 .08-.07.13A1 1 0 0 0 4 12a1 1 0 0 0 .07.36c0 .05 0 .08.07.13a1.19 1.19 0 0 0 .09.15l5 6A1 1 0 0 0 10 19a1 1 0 0 0 .64-.23 1 1 0 0 0 .13-1.41L7.14 13H19a1 1 0 0 0 0-2z"
-                            />
-                        </g>
-                    </g>
-                </svg>
-                {t("ota_back", currentLocale)}
-            </button>
-        {:else if otaError}
-            <svg
-                width="32px"
-                height="32px"
-                style="vertical-align: middle;"
-                viewBox="0 0 24 24"
-                version="1.1"
-                xmlns="http://www.w3.org/2000/svg"
-                xmlns:xlink="http://www.w3.org/1999/xlink"
-            >
-                <g
-                    stroke="none"
-                    stroke-width="1"
-                    fill="none"
-                    fill-rule="evenodd"
-                >
-                    <rect id="bound" x="0" y="0" width="24" height="24" />
-                    <circle
-                        id="Oval-5"
-                        fill="#DF4759"
-                        opacity="0.3"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                    />
-                    <rect
-                        id="Rectangle-9"
-                        fill="#DF4759"
-                        x="11"
-                        y="7"
-                        width="2"
-                        height="8"
-                        rx="1"
-                    />
-                    <rect
-                        id="Rectangle-9-Copy"
-                        fill="#DF4759"
-                        x="11"
-                        y="16"
-                        width="2"
-                        height="2"
-                        rx="1"
-                    />
-                </g>
-            </svg>
-            <span style="vertical-align: middle;"> {otaError} </span>
-            <br />
-            <br />
-            <div class="mt-3">
-                <button type="button" on:click={retryOTA}>
-                    <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        class="pt-1"
-                        width="16px"
-                        height="16px"
-                        viewBox="0 0 24 24"
-                    >
-                        <g data-name="Layer 2">
-                            <g data-name="refresh">
-                                <rect width="24" height="24" opacity="0" />
-                                <path
-                                    fill="currentColor"
-                                    d="M20.3 13.43a1 1 0 0 0-1.25.65A7.14 7.14 0 0 1 12.18 19 7.1 7.1 0 0 1 5 12a7.1 7.1 0 0 1 7.18-7 7.26 7.26 0 0 1 4.65 1.67l-2.17-.36a1 1 0 0 0-1.15.83 1 1 0 0 0 .83 1.15l4.24.7h.17a1 1 0 0 0 .34-.06.33.33 0 0 0 .1-.06.78.78 0 0 0 .2-.11l.09-.11c0-.05.09-.09.13-.15s0-.1.05-.14a1.34 1.34 0 0 0 .07-.18l.75-4a1 1 0 0 0-2-.38l-.27 1.45A9.21 9.21 0 0 0 12.18 3 9.1 9.1 0 0 0 3 12a9.1 9.1 0 0 0 9.18 9A9.12 9.12 0 0 0 21 14.68a1 1 0 0 0-.7-1.25z"
-                                />
-                            </g>
-                        </g>
-                    </svg>
-                    {t("ota_retry", currentLocale)}
-                </button>
-            </div>
-        {:else if otaProgress}
-            <h6>{t("ota_progress", currentLocale)}</h6>
-            <progress value={otaPercentage} max="100"
-            ></progress>{otaPercentage}%
-        {:else}
-            <h6>{t("ota_select", currentLocale)}</h6>
-            <form on:submit|preventDefault={otaUpdate}>
-                <label class="input">
-                    <input
-                        bind:group={otaKind}
-                        type="radio"
-                        name="firmwaretype"
-                        value="firmware"
-                    />{t("ota_firmware", currentLocale)}
-                </label>
-                <label class="input">
-                    <input
-                        bind:group={otaKind}
-                        type="radio"
-                        name="firmwaretype"
-                        value="filesystem"
-                    />{t("ota_theme", currentLocale)}
-                </label>
-                <button
-                    type="button"
-                    on:click={() => {
-                        fileinput.click();
-                    }}
-                    disabled={!otaKind}
-                >
-                    {#if selectedFile}
-                        {selectedFile.name} {prettyBytes(selectedFile.size)}
-                    {:else}
-                        {t("ota_choose", currentLocale)}
+        {:else if page === "update"}
+            <div data-panel="update">
+                <h3>{zh ? "固件更新" : "Firmware update"}</h3>
+                <div class="kfirmware">
+                    <input hidden id="kfile" type="file" accept=".bin" bind:this={fileinput}
+                        on:change={() => {selectedFile = fileinput.files?.[0] ?? null; otaError = "";}}/>
+                    <button class="kchoose" id="kbin" disabled={locked || !appOnly} on:click={() => fileinput.click()}>
+                        {selectedFile?.name || t("ota_choose",$locale)}
+                    </button>
+                    <button class="kcta" id="kupload" disabled={!appOnly || !selectedFile || locked} on:click={otaUpdate}>{t("ota_upload",$locale)}</button>
+                </div>
+                <div id="kota" role="status">
+                    {#if otaProgress}
+                        <p>{t("ota_progress",$locale)} {otaPercentage}%</p>
+                        <progress max="100" value={otaPercentage}></progress>
+                    {:else if unknownOutcome || otaSuccess}
+                        <p>{t(unknownOutcome ? "ota_unknown" : "ota_success",$locale)}</p>
+                        <button on:click={() => location.reload()}>{zh ? "刷新" : "Reload"}</button>
+                    {:else if otaError}
+                        <p>{otaError}</p>
                     {/if}
-                </button>
-                <input
-                    id="fileinput"
-                    style="display:none"
-                    type="file"
-                    accept=".bin,.bin.gz"
-                    on:change={(e) => onFileSelected(e)}
-                    bind:this={fileinput}
-                />
-                <button type="submit" disabled={!otaKind || !selectedFile}
-                    >{t("ota_upload", currentLocale)}
-                </button>
-            </form>
+                </div>
+                <Password lang={$locale} bind:busy={authBusy} locked={otaProgress || unknownOutcome || otaSuccess}/>
+            </div>
+        {:else if page === "macro"}
+            <Macros {notice}/>
+        {:else}
+            <Theme bind:backgroundColor bind:accentColor bind:busy={themeBusy} {notice}/>
         {/if}
-    </Route>
-    <Route path="/theme/*">
-        <Theme {hash} />
-    </Route>
-
-    <footer>
-        <hr />
-        <p class="read-the-docs">
-            <small>
-                {t("footer_lovely", currentLocale, { device })}<br />
-                {@html t("footer_built_from", currentLocale, { branch, buildTimestamp })}
-                <span data-tooltip={t("footer_commit_tip", currentLocale, { hash, gitTimestamp })}></span><br />
-                {@html t("footer_check_repo", currentLocale, { url: "https://github.com/DiverOfDark/KNOMI" })}
-                {#if availableUpdate != ""}
-                    {@html t("footer_update_to", currentLocale, { version: availableUpdate, url: "https://github.com/DiverOfDark/KNOMI/releases/tag/" + availableUpdate })}
+        {#if page !== "macro" && ready}
+            <footer class="kfooter">
+                {t("footer_version",$locale)} <b>v{firmwareVersion}</b><br/>
+                GitHub: <a href={repoUrl} target="_blank" rel="noopener noreferrer">{repository}</a>
+                {#if availableUpdate}
+                    <br/>{t("footer_update_to",$locale)}
+                    <a href={repoUrl + "/releases/tag/" + encodeURIComponent(availableUpdate)} target="_blank" rel="noopener noreferrer">{availableUpdate}</a>
                 {/if}
-            </small>
-        </p>
-    </footer>
-</main>
-
-<style global>
-    .logo {
-        width: 64px;
-        height: 64px;
-        display: inline-block;
-        padding: 1em;
-        padding-left: 0;
-        box-sizing: content-box;
-        will-change: filter;
-        transition: filter 300ms;
-    }
-
-    .wifiNetworkItem {
-        display: block;
-    }
-
-    .wifiIcon {
-        width: 32px;
-        height: 32px;
-        display: inline-block;
-        box-sizing: content-box;
-    }
-
-    .wifiProtected {
-        width: 16px;
-        height: 16px;
-        margin-left: -16px;
-        margin-bottom: -16px;
-        display: inline-block;
-        box-sizing: content-box;
-        position: relative;
-        top: 8px;
-    }
-
-    .wifiLoading {
-        float: right;
-        width: 16px;
-        height: 16px;
-        z-index: 100;
-        position: relative;
-        top: -42px;
-        right: 20px;
-    }
-
-    nav a {
-        padding: 1em !important;
-        margin: 0;
-    }
-
-    :global(.active) {
-        background: #ff030340;
-    }
-
-    .lang-switcher {
-        margin-left: auto;
-    }
-
-    .lang-btn {
-        background: transparent;
-        border: 1px solid var(--pico-primary);
-        color: var(--pico-primary);
-        padding: 0.5em 1em;
-        border-radius: var(--pico-border-radius);
-        cursor: pointer;
-        font-size: 0.9em;
-        white-space: nowrap;
-    }
-
-    .lang-btn:hover {
-        background: var(--pico-primary);
-        color: var(--pico-primary-inverse);
-    }
-
-    nav a:hover {
-        filter: drop-shadow(0 0 1px #ffffffff);
-    }
-
-    .logo:hover {
-        filter: drop-shadow(0 0 1em #ffffffff);
-    }
-
-    .read-the-docs {
-        color: #888;
-    }
-</style>
+            </footer>
+        {/if}
+    </main>
+    {/key}
+    <div class="kmessage" role="status">{message}</div>
+</div>
+</div>

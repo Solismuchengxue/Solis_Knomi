@@ -1,10 +1,11 @@
 <script lang="ts">
     import { onMount } from "svelte";
     export let lang: "en" | "zh" = "en";
-    let configured = false;
+    export let locked = false;
+    export let busy = false;
+    let configured: boolean | null = null;
     let password = "";
     let confirmation = "";
-    let busy = false;
     let failed = false;
     onMount(async () => {
         try {
@@ -14,8 +15,10 @@
         } catch { failed = true; }
     });
     async function save() {
+        if (busy || locked || configured === null) return;
+        const bytes = new TextEncoder().encode(password).length;
         failed = false;
-        if (password !== confirmation) { failed = true; return; }
+        if (password !== confirmation || bytes < 8 || bytes > 128) { failed = true; return; }
         busy = true;
         try {
             const response = await fetch("/api/auth/password", {
@@ -32,17 +35,17 @@
     }
 </script>
 
-<form on:submit|preventDefault={save}>
-    <h3>{lang === "zh" ? (configured ? "修改管理密码" : "设置管理密码") : (configured ? "Change administrator password" : "Set administrator password")}</h3>
-    <p>{lang === "zh" ? "登录用户名固定为 admin。未设密码时 WebUI 开放；保存后所有入口需要认证，页面重新加载时请使用新密码。" : "Login username: admin. WebUI is open until a password is set. After saving, all entry points require authentication; use the new password when the page reloads."}</p>
-    <label>
-        {lang === "zh" ? "新密码（8–128 UTF-8 字节）" : "New password (8–128 UTF-8 bytes)"}
-        <input type="password" autocomplete="new-password" minlength="8" maxlength="128" required bind:value={password} disabled={busy} />
+<form class="ksection" on:submit|preventDefault={save}>
+    <h3>{lang === "zh" ? (configured ? "修改管理员密码" : "设置管理员密码") : (configured ? "Change administrator password" : "Set administrator password")}</h3>
+    <p>{lang === "zh" ? "用户名固定为 admin，保存后请用新密码重新登录。" : "Use admin and the new password to sign in after saving."}</p>
+    <label class="kfield">
+        <span>{lang === "zh" ? "新密码（8–128 UTF-8 字节）" : "New password (8–128 UTF-8 bytes)"}</span>
+        <input id="kpass" type="password" autocomplete="new-password" maxlength="128" required bind:value={password} disabled={busy || locked || configured === null} />
     </label>
-    <label>
-        {lang === "zh" ? "再次输入新密码" : "Confirm new password"}
-        <input type="password" autocomplete="new-password" minlength="8" maxlength="128" required bind:value={confirmation} disabled={busy} />
+    <label class="kfield">
+        <span>{lang === "zh" ? "再次输入新密码" : "Confirm new password"}</span>
+        <input type="password" autocomplete="new-password" maxlength="128" required bind:value={confirmation} disabled={busy || locked || configured === null} />
     </label>
     {#if failed}<p role="alert">{lang === "zh" ? "未保存：请检查两次密码、长度和连接后重试。" : "Not saved: check matching passwords, length and connection, then retry."}</p>{/if}
-    <button type="submit" disabled={busy}>{lang === "zh" ? "保存密码" : "Save password"}</button>
+    <button class="kcta" type="submit" disabled={busy || locked || configured === null}>{lang === "zh" ? "保存密码" : "Save password"}</button>
 </form>

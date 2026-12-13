@@ -1,5 +1,6 @@
 #pragma once
 #include "AbstractPage.h"
+#include "../ThemeUpload.h"
 
 class ApiUploadFileDelete : public AbstractPage {
 private:
@@ -23,10 +24,17 @@ public:
       return ESP_OK;
     }
 
+    if (!ThemeUpload::optional(filename.c_str()))
+      return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Not a custom icon");
+
     updateProgress->total = 1;
     updateProgress->current = 0;
     updateProgress->isInProgress = true;
-    updateProgress->waitForCanWrite();
+    if (!updateProgress->waitForCanWrite()) {
+      updateProgress->isInProgress = false;
+      updateProgress->total = 0;
+      return httpd_resp_send_500(req);
+    }
     bool result = LittleFS.remove("/" + filename);
     updateProgress->isInProgress = false;
     updateProgress->total = 0;

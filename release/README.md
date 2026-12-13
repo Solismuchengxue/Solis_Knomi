@@ -1,4 +1,10 @@
-# solis_knomi 发行版
+# Solis_Knomi 发行版
+
+当前版本：[v1.2.0](https://github.com/Solismuchengxue/Solis_Knomi/releases/tag/v1.2.0)。已装机 KNOMI V1 仅通过已认证 WebUI 上传 `firmware.bin`。校验和、源码构建输入与注意事项见 [发布说明](../docs/releases/v1.2.0.md) 和 [项目说明](../README.md)。
+
+## 历史归档：v1.0.1
+
+以下是旧版工具包的使用记录，仅适用于当时的新板流程，不适用于已装机设备或 v1.2.0。
 
 两个压缩包：
 

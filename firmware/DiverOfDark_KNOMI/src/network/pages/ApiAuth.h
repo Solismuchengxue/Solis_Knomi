@@ -1,5 +1,6 @@
 #pragma once
 #include "AbstractPage.h"
+#include "../../FirmwareVersion.h"
 #include <ArduinoJson.h>
 #include <cstring>
 
@@ -9,6 +10,7 @@ public:
   esp_err_t handler(httpd_req_t *request) override {
     httpd_resp_set_type(request, "application/json");
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+    httpd_resp_set_hdr(request, "X-KNOMI-Firmware", KNOMI_FIRMWARE_VERSION);
     return httpd_resp_sendstr(request, HttpBasicAuth::configured() ?
       "{\"configured\":true,\"username\":\"admin\"}" : "{\"configured\":false,\"username\":\"admin\"}");
   }

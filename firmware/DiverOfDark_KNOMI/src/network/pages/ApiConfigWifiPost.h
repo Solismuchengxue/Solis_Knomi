@@ -73,7 +73,6 @@ public:
 
     if (setPass) {
       this->config->getNetworkConfig()->setPsk(pass);
-      LV_LOG_INFO("got password: %s", pass.c_str());
     } else {
       LV_LOG_INFO("error, not found password");
       httpd_resp_set_type(req, "application/json");
@@ -126,9 +125,6 @@ public:
 
     httpd_resp_set_type(req, "application/json");
     httpd_resp_sendstr(req, "{result: \"ok\"}");
-    LV_LOG_INFO("WiFi Connect SSID: %s, PASS: %s, HOSTNAME: %s", this->config->getNetworkConfig()->getSsid().c_str(),
-                this->config->getNetworkConfig()->getPsk().c_str(),
-                this->config->getNetworkConfig()->getHostname().c_str());
     wifimanager->connectToWiFi();
 
     return ESP_OK;

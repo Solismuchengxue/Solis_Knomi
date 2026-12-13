@@ -1,6 +1,157 @@
-// Override default variables
-$theme-color: "red";
-$enable-responsive-spacings: "true";
+body{margin:0;background:#13171f}
+button:not(:disabled){cursor:pointer}
+#ksolis{color-scheme:dark;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif;--ink:#d1d8e2;--faded:#a7b3c4;--blue:#19b8ff;--edge:#282f3b;--field:#1c222d;--line:#394251;--paper:#13171f;--green:#97dfad}
+#ksolis *{box-sizing:border-box}
+#ksolis [hidden]{display:none!important}
+#ksolis .kphone{width:min(100%,480px);margin:auto;background:var(--paper);color:var(--ink);padding:0 15px;isolation:isolate;position:relative;overflow:hidden;container-type:inline-size}
+#ksolis :is(input,select,button){font:inherit;letter-spacing:normal;color:inherit;margin:0;border:0;border-radius:5px;min-width:0;box-shadow:none}
+#ksolis button{background:none;padding:0 9px;color:var(--blue);min-height:42px;touch-action:manipulation}
+#ksolis button:hover:not(:disabled){filter:brightness(1.18);text-decoration:underline;text-underline-offset:3px}
+#ksolis button:disabled{opacity:.45}
+#ksolis .ktop{display:flex;align-items:center;gap:2px;justify-content:space-between;border-bottom:1px solid var(--edge);min-height:70px}
+#ksolis .ktop svg{width:34px;margin-right:5px}
+#ksolis .ktop button{white-space:nowrap;padding:0 9px;flex:none}
+#ksolis button[aria-current=page]{background:#ff030340}
+#ksolis #klang{font-size:13px;margin-left:auto;padding:0 10px;border:1px solid var(--blue);min-height:34px}
+#ksolis .kbody{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#3a4354 transparent;overscroll-behavior:contain;padding:12px 0;overflow-wrap:anywhere;display:flex;flex-direction:column}
+#ksolis .kfield{display:block;margin:0 0 15px;position:relative}
+#ksolis .kwrap{position:relative;margin-top:6px}
+#ksolis #kwifi{padding-right:52px;margin-top:0}
+#ksolis #kwifi::-ms-reveal{display:none}
+#ksolis #keye{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:46px;height:44px;display:grid;place-items:center;color:var(--faded);padding:0;text-decoration:none}
+#ksolis #keye:is(:hover,:focus-visible,[aria-pressed=true]){color:var(--blue)}
+#ksolis #keye svg{display:block;width:20px;height:20px}
+#ksolis #keye[aria-pressed=true] i:empty::after{content:"";position:absolute;top:50%;left:11px;width:24px;height:2px;background:currentColor;transform:rotate(45deg);box-shadow:0 1px var(--field)}
+#ksolis :is(input:not([type=checkbox]),select){display:block;width:100%;background:var(--field);border:1px solid var(--line);height:49px;padding:0 13px;font-size:16px;color:#e6edf7;margin-top:6px}
+#ksolis .kcheck{display:flex;align-items:flex-start;gap:9px;min-height:42px;font-size:14px;padding:3px 0 13px}
+#ksolis input[type=checkbox]{width:19px;height:19px;accent-color:#0285bf;flex-shrink:0;margin-top:1px;appearance:auto}
+#ksolis .kcta{display:block;width:100%;background:#0172ad;color:#fff;font-size:16px;min-height:47px;line-height:1.3}
+#ksolis .knet{position:absolute;left:0;right:0;top:100%;padding:5px;background:#1b2330;border:1px solid #3a4758;border-radius:6px;box-shadow:0 12px 22px #0005;z-index:3}
+#ksolis .knet button{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;color:var(--ink)}
+#ksolis .knet small{color:var(--faded)}
+#ksolis .ksection,#ksolis .kfooter{margin-top:23px;border-top:1px solid var(--edge);padding:20px 0 0}
+#ksolis h3{font-size:21px;font-weight:600;line-height:1.4;color:#edf2fa;margin:0 0 12px}
+#ksolis p{font-size:14px;line-height:1.65;color:#bac4d1;margin:0 0 16px}
+#ksolis .kfooter{font-size:13px;line-height:1.75;color:var(--faded);padding:16px 0 24px}
+#ksolis a{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+#ksolis .kmessage{position:absolute;bottom:10px;left:12px;right:12px;z-index:8;background:#263648;color:#ddf3ff;padding:12px;border:1px solid #47627b;text-align:center;box-shadow:0 4px 15px #0005;border-radius:6px;font-size:14px}
+#ksolis .kmessage:empty{display:none}
+#ksolis .kchoose{width:100%;border:1px solid var(--blue);margin:5px 0 14px;padding:10px;overflow-wrap:anywhere}
+#ksolis .kbar,#ksolis .kusage,#ksolis .kcolors,#ksolis .kline,#ksolis .kfoot,#ksolis .ktabs{display:flex;justify-content:space-between;align-items:center;gap:6px}
+#ksolis .kcolors{align-items:end;gap:10px}
+#ksolis .kcolors label{flex:1;min-width:0;font-size:13px}
+#ksolis .kcolors input[type=color]{height:39px;padding:4px;cursor:inherit}
+#ksolis .kcolors button{width:auto;min-height:39px;font-size:15px;padding:0 14px}
+#ksolis .kusage{font-size:13px;margin:18px 0 6px}
+#ksolis progress{width:100%;height:7px;display:block;accent-color:#068ac7;border:0;margin:0 0 12px;border-radius:5px;background:#252d39;overflow:hidden}
+#ksolis progress::-webkit-progress-bar{background:#252d39}
+#ksolis progress::-webkit-progress-value{background:#017cb8}
+#ksolis .ktabs{gap:0;border-bottom:1px solid var(--edge)}
+#ksolis .ktabs button{flex:1;border-radius:0;color:var(--ink);padding:0 3px;min-height:46px;border-bottom:2px solid transparent}
+#ksolis .ktabs button[aria-pressed=true]{color:var(--blue);border-color:currentColor;font-weight:600}
+#ksolis .krow{display:grid;grid-template-columns:58px minmax(0,1fr);align-items:center;gap:12px;padding:12px 6px 5px;border-bottom:1px solid var(--edge)}
+#ksolis .krow:nth-child(odd){background:#171c25}
+#ksolis .kthumb{display:grid;place-items:center;padding:0;width:100%;aspect-ratio:1;background:black;border:1px solid var(--line);overflow:hidden;border-radius:50%;margin-bottom:6px}
+#ksolis .kthumb img{display:block;width:100%;height:auto;max-height:100%;object-fit:contain}
+#ksolis .kthumb img.kicon{width:65%}
+#ksolis .kthumb img.krunout{width:83%}
+#ksolis .kline{font-size:16px;color:#e6edf7}
+#ksolis .kline small{color:var(--green);font-size:12px;white-space:nowrap}
+#ksolis .kline small.kdefault{color:#b8c2cf}
+#ksolis .kdesc{font-size:13px;margin:3px 0 0}
+#ksolis .ktag{color:#f9bd57;border:1px solid #90672e;margin-left:5px;font-size:11px;border-radius:4px;padding:1px 4px;white-space:nowrap}
+#ksolis .kfoot{color:var(--faded);font-size:12px;flex-wrap:wrap;gap:0 5px}
+#ksolis .kfoot button{font-size:13px;padding:0;min-height:36px}
+#ksolis .kfoot button:last-child{margin-left:auto}
+#ksolis .kfoot button:first-child{text-decoration:underline;text-underline-offset:3px}
+#ksolis .kpopup{width:min(100%,300px);border:1px solid var(--line);border-radius:10px;background:#191f29;padding:18px;text-align:center}
+#ksolis .kpopup .kthumb{width:85%;margin:14px auto}
+#ksolis .kbox{background:#0e1219;border:1px solid #303947;border-radius:6px}
+#ksolis .kbar{padding:0 12px;background:#1b222e;border-radius:5px 5px 0 0;flex:none}
+#ksolis .kbar button{font-size:14px;padding:0}
+#ksolis pre{font:12.5px/1.58 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:none;color:#e4eaf2;padding:12px;margin:0;user-select:all}
+#ksolis pre .kcomment{color:#96cda5}
+#ksolis pre .kpath{color:#63c8ff;font-weight:600}
+@media(max-width:375px){
+#ksolis .kphone{padding:0 10px}
+#ksolis .ktop svg{width:28px;margin-right:2px}
+#ksolis .ktop button{font-size:14px;padding:0 6px}
+#ksolis #klang{font-size:12px;padding:0 6px}
+#ksolis .krow{grid-template-columns:46px minmax(0,1fr);gap:8px;padding-inline:4px}
+#ksolis .ktabs button{font-size:14px}
+}
+#ksolis[lang=en] .ktop button{padding-inline:6px;font-size:14px}
+@container (max-width:330px){
+#ksolis[lang=en] .ktop button{padding-inline:4px;font-size:13px}
+#ksolis[lang=en] .ktop svg{width:24px;margin:0}
+#ksolis[lang=en] #klang{padding-inline:5px}
+}
+@container (max-width:290px){
+#ksolis[lang=en] .ktop svg{display:none}
+#ksolis .ktop button{padding-inline:4px}
+#ksolis .ktop{gap:0}
+}
+#ksolis .kphone{display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh;height:100dvh;container-type:size}
+#ksolis .ktop{min-height:58px}
+#ksolis .kbody>[data-panel]{flex:none}
+#ksolis .kbody>[data-panel=macro],#ksolis .kbody>[data-panel=theme],#ksolis .kbox{flex:1 1 0%;display:flex;flex-direction:column;min-height:0}
+#ksolis .kbody:has([data-panel=macro]:not([hidden])),#ksolis .kbody:has([data-panel=theme]:not([hidden])){overflow:hidden}
+#ksolis .kbody h3{font-size:18px;line-height:1.35;margin-bottom:8px}
+#ksolis .kbody p{font-size:13px;line-height:1.55;margin-bottom:10px}
+#ksolis .kbox{overflow:hidden;position:relative}
+#ksolis #kcfg,#ksolis #klist{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#66768e #171d27;scrollbar-width:thin;scrollbar-gutter:stable;touch-action:pan-y}
+#ksolis #kcfg{user-select:text;max-height:none;white-space:pre-wrap;padding-right:16px;scrollbar-gutter:auto}
+#ksolis #klist{padding-right:3px}
+#ksolis .kfield{margin-bottom:10px;font-size:14px}
+#ksolis .kfield :is(input,select),#ksolis .kwrap{margin-top:4px}
+#ksolis .kfield :is(input,select){height:44px}
+#ksolis .kcheck{align-items:center;padding:0 0 7px;min-height:44px}
+#ksolis .ksection{margin-top:18px;padding-top:16px}
+#ksolis .kfooter{flex:none;margin-top:auto;padding:10px 0 0;line-height:1.65;font-size:12.5px}
+#ksolis .kbody>[data-panel=setup],#ksolis .kbody>[data-panel=update]{padding-bottom:14px}
+#ksolis .kbody>[data-panel=theme]{margin-bottom:6px}
+#ksolis .kfirmware{display:grid;grid-template-columns:minmax(0,1fr) minmax(78px,30%);gap:10px}
+#ksolis .kfirmware button{margin:0;min-height:44px}
+#ksolis #kota{margin-top:8px}
+#ksolis .kusage{margin:8px 0 4px}
+#ksolis #kspace{height:5px;margin:0}
+#ksolis .krow{padding:5px 3px 2px;grid-template-columns:48px minmax(0,1fr);gap:10px}
+#ksolis .kline{font-size:15px;line-height:20px}
+#ksolis .kdesc{font-size:12px;margin:1px 0 0;line-height:18px}
+#ksolis .kfoot button{min-height:25px}
+#ksolis .kfoot{line-height:18px}
+#ksolis .kfoot button.kedit{position:relative}
+#ksolis .kfoot button.kedit::after{position:absolute;content:"";inset:-10px 0 -6px -5px}
+#ksolis .kthumb{margin-bottom:1px}
+#ksolis[lang=en] .ktop button{padding-inline:4px;font-size:13px}
+@container (max-height:665px){
+#ksolis .kbody{padding:9px 0}
+#ksolis .kfield{display:grid;grid-template-columns:106px minmax(0,1fr);align-items:center;gap:6px;margin:0 0 7px;font-size:13px}
+#ksolis .kfield :is(input,select),#ksolis .kwrap{margin:0}
+#ksolis .kfield :is(input,select){padding-inline:9px}
+#ksolis .ksection{margin-top:12px;padding-top:12px}
+#ksolis .kcta{min-height:44px}
+#ksolis .kfooter{padding-top:6px}
+#ksolis .kcheck{font-size:13px}
+}
+@container (max-width:310px){
+#ksolis[lang=en] .ktop svg{display:none}
+#ksolis .kfield{font-size:13px}
+#ksolis .kfoot button,#ksolis .kfoot span{font-size:12px}
+#ksolis .kedit{min-width:44px}
+}
 
-// Import Pico
-@use "@picocss/pico/scss/pico";
+#ksolis .ktop svg{height:35px}
+#ksolis .kpopup{color:var(--ink)}
+#ksolis .kpopup::backdrop{background:#050811c9}
+#ksolis .kpopup .kthumb img{width:100%}
+#ksolis .kpopup .kthumb .kicon{width:65%}
+#ksolis .kpopup .kthumb .krunout{width:83%}
+#ksolis .kmessage{pointer-events:none}
+#ksolis .kfield .kwrap{min-width:0}
+#ksolis #kbin{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ksolis .knet{max-height:190px;overflow-y:auto}
+@media(max-height:420px){
+  #ksolis .kbody:has([data-panel]){overflow:auto}
+  #ksolis .kbody>[data-panel=theme], #ksolis .kbody>[data-panel=macro]{min-height:340px}
+}

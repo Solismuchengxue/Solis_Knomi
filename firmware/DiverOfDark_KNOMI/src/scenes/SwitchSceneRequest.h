@@ -1,5 +1,6 @@
 #pragma once
 #include "SceneDeps.h"
+#include "network/PrinterStatus.h"
 
 class AbstractScene;
 
@@ -16,6 +17,7 @@ enum SceneId {
   APConfig = 7,
   NoKlipper = 8,
   QGLeveling = 16,
+  Status = 17,
   Printing1Percent = 99,
   Printing100Percent = 100,
   BootupLogo = 1,
@@ -29,11 +31,10 @@ private:
 
 public:
   SceneId id;
+  PrinterStatus::Notice notice;
 
-  explicit SwitchSceneRequest(SceneDeps deps, SceneId id) : deps(deps) {
-    this->deps = deps;
-    this->id = id;
-  }
+  explicit SwitchSceneRequest(SceneDeps deps, SceneId id, PrinterStatus::Notice notice = PrinterStatus::Notice::None)
+      : deps(deps), id(id), notice(notice) {}
 
   AbstractScene *Provide();
   ;

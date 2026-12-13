@@ -1,5 +1,6 @@
 #pragma once
 #include "AbstractPage.h"
+#include "../../FirmwareVersion.h"
 
 class ApiStatusGet : public AbstractPage {
   Config *config;
@@ -13,6 +14,10 @@ public:
     httpd_resp_set_type(req, "application/json");
 
     JsonDocument doc;
+    doc["firmwareVersion"] = KNOMI_FIRMWARE_VERSION;
+#ifdef KNOMI_OTA_GUARD
+    doc["appOnly"] = true;
+#endif
     doc["hash"] = Version::getGitCommitSha1();
     doc["branch"] = Version::getGitBranch();
     doc["gitTimestamp"] = Version::getGitTimestamp();

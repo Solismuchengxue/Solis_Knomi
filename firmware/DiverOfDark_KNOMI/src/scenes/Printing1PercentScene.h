@@ -6,7 +6,6 @@ class Printing1PercentScene : public AbstractScene {
 public:
   TextLabel *text;
   Arc *arc;
-  SceneTimer *timer = nullptr;
 
   explicit Printing1PercentScene(SceneDeps deps) : AbstractScene(deps) {
     text = new TextLabel(deps.styles, fontSize::large, 0, 0);
@@ -15,7 +14,6 @@ public:
   ~Printing1PercentScene() override {
     delete text;
     delete arc;
-    delete timer;
   }
 
   SwitchSceneRequest *NextScene() override {
@@ -24,13 +22,8 @@ public:
     };
 
     int progress = this->getPrintProgress();
-    if (progress == 100) {
-      if (timer == nullptr) {
-        timer = new SceneTimer(7000);
-      } else if (timer->isCompleted()) {
-        return new SwitchSceneRequest(deps, SceneId::Printing100Percent);
-      }
-    }
+    // A rounded/M73 percentage is not a terminal event. SceneManager handles
+    // the observed job transition even if this scene never got a frame.
     String result = String(progress) + "%";
     text->setText(result);
     arc->setProgress(progress);

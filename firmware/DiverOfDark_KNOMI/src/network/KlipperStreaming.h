@@ -1,5 +1,6 @@
 #pragma once
 #include "../config/Config.h"
+#include "PrinterStatus.h"
 #include "esp_websocket_client.h"
 #include <WiFi.h>
 
@@ -11,6 +12,7 @@ private:
   bool isReady = false;
   bool isSubscribed = false;
   bool reset = false;
+  double latestEventTime = 0;
 
   static void websocket_event_handler(void *arg, esp_event_base_t event_base, int32_t event_id, void *event_data) {
     auto *self = (KlipperStreaming *)arg;
@@ -37,6 +39,7 @@ private:
 
   void connectionEstablished() {
     LV_LOG_INFO("WebSocket Connected");
+    status.reset();
     connected = true;
     isReady = false;
     isSubscribed = false;
@@ -71,6 +74,8 @@ private:
                          "            \"virtual_sdcard\":[\"progress\", \"file_position\", \"is_active\"],"
                          "            \"display_status\":[\"progress\"],"
                          "            \"idle_timeout\":[\"state\"],"
+                         "            \"filament_switch_sensor extruder_sensor\":[\"enabled\",\"filament_detected\"],"
+                         "            \"filament_switch_sensor toolhead_sensor\":[\"enabled\",\"filament_detected\"],"
                          "            \"gcode_macro _KNOMI_STATUS\":null\n"
                          "        }\n"
                          "    },\n"
@@ -107,6 +112,7 @@ private:
 
   void connectionLost() {
     LV_LOG_INFO("WebSocket Disconnected");
+    status.reset();
     connected = false;
     isReady = false;
     isSubscribed = false;
@@ -135,7 +141,7 @@ private:
     filter["id"] = true;
 
     JsonDocument doc;
-    deserializeJson(doc, buffer, DeserializationOption::Filter(filter));
+    if (deserializeJson(doc, buffer, DeserializationOption::Filter(filter))) return;
 
     String method = doc["method"].as<String>();
     int id = doc["id"].as<int>();
@@ -146,43 +152,36 @@ private:
       return;
     }
 
-    if (method == "notify_klippy_disconected") {
-      LV_LOG_INFO("Klipper disconnected");
-      isReady = false;
+    if (method == "notify_klippy_disconnected" || method == "notify_klippy_shutdown") {
+      setPrinterState(method == "notify_klippy_shutdown" ? "shutdown" : "disconnected");
       return;
     }
 
     if (method == "notify_klippy_ready") {
       LV_LOG_INFO("Klipper connected");
-      isReady = true;
+      setPrinterState("ready");
       return;
     }
 
     if (method == "notify_status_update") {
-      deserializeJson(doc, buffer);
+      if (!isReady || !isSubscribed || deserializeJson(doc, buffer)) return;
       const JsonObject &object = doc["params"][0].as<JsonObject>();
-      parseResponseObjects(object);
+      if (!object.isNull()) parseResponseObjects(object, false, doc["params"][1]);
       return;
     }
 
     if (id == 5434) {
+      if (!isReady || !isSubscribed || deserializeJson(doc, buffer)) return;
       lastSubscribeUpdate = millis();
-      deserializeJson(doc, buffer);
       JsonObject obj = doc["result"]["status"];
-      parseResponseObjects(obj);
+      if (!obj.isNull()) parseResponseObjects(obj, true, doc["result"]["eventtime"]);
       return;
     }
 
     if (id == 5153) {
       filter["result"]["state"] = true;
-      deserializeJson(doc, buffer, DeserializationOption::Filter(filter));
-      String state = doc["result"]["state"].as<String>();
-
-      bool newIsReady = state == "ready";
-      if (newIsReady != isReady) {
-        isReady = newIsReady;
-        LV_LOG_INFO("State: %s", state.c_str());
-      }
+      if (deserializeJson(doc, buffer, DeserializationOption::Filter(filter))) return;
+      if (doc["result"]["state"].is<String>()) setPrinterState(doc["result"]["state"].as<String>());
       return;
     }
 
@@ -209,7 +208,31 @@ private:
     // LV_LOG_INFO("Unexpected frame: %.*s", size, buffer);
   }
 
-  void parseResponseObjects(const JsonObject &object) {
+  void setPrinterState(const String &state) {
+    if (state == "ready") {
+      if (!isReady) {
+        latestEventTime = 0; // Klipper monotonic time may restart after a reconnect.
+        homing = probing = qgling = heating_nozzle = heating_bed = false;
+        bedTarget = extruderTarget = 0;
+        status.reset();
+      }
+      isReady = true;
+      return;
+    }
+    isReady = false;
+    isSubscribed = false;
+    status.reset(state == "error" || state == "shutdown" ? PrinterStatus::Notice::Error
+                                                         : PrinterStatus::Notice::Offline);
+  }
+
+  void parseResponseObjects(const JsonObject &object, bool snapshot, JsonVariantConst eventTime) {
+    if (eventTime.is<double>()) {
+      double stamp = eventTime.as<double>();
+      if (stamp < latestEventTime) return;
+      latestEventTime = stamp;
+    }
+    if (snapshot) homing = probing = qgling = heating_nozzle = heating_bed = false;
+    status.update(object, snapshot, millis());
     for (JsonPair iter : object) {
       String key = iter.key().c_str();
       JsonObject value = iter.value().as<JsonObject>();
@@ -229,10 +252,6 @@ private:
         if (value["filament_used"].is<float>()) {
           this->filament_used = value["filament_used"].as<float>();
           LV_LOG_INFO("Filament used: %f", this->filament_used);
-        }
-        if (value["state"].is<String>()) {
-          this->printState = value["state"].as<String>();
-          LV_LOG_INFO("State: %s", this->printState.c_str());
         }
         if (value["filename"].is<String>()) {
           String newFilename = value["filename"].as<String>();
@@ -269,8 +288,8 @@ private:
           this->display_status_progress = value["progress"].as<float>() * 100;
           LV_LOG_INFO("Display Status Progress: %f", this->display_status_progress);
         }
-      } else if (key == "idle_timeout") {
-        // Do nothing
+      } else if (key == "idle_timeout" || key.startsWith("filament_switch_sensor ")) {
+        // Sensor deltas were merged with print_stats as a single display update.
       } else if (key == "gcode_macro _KNOMI_STATUS") {
         if (value["homing"].is<bool>()) {
           this->homing = value["homing"].as<bool>();
@@ -407,9 +426,9 @@ public:
   bool heating_bed = false;
 
   String toolheadStatus;
-  String printState; // standby, printing, paused, error, complete
+  PrinterStatus status;
 
-  bool isPrinting() const { return printState == "printing"; };
+  bool isPrinting() const { return status.printing(); };
 
   bool isHeatingBed() const { return heating_bed || bedTemperature + 3 < bedTarget; };
 
@@ -444,6 +463,7 @@ public:
       esp_websocket_client_stop(client);
       esp_websocket_client_destroy(client);
       client = nullptr;
+      status.reset();
 
       connected = false;
       isSubscribed = false;

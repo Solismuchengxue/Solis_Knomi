@@ -3,6 +3,7 @@
 #include <AnimatedGIF.h>
 #include <TFT_eSPI.h>
 #include <Ticker.h>
+#include "StatusIcons.h"
 
 class DisplayHAL {
 public:
@@ -25,6 +26,13 @@ public:
 
   void setBackgroundColor(uint32_t color) { tft->fillScreen(toSpiColor(color)); }
 
+  void drawStatusIcon(const char *filename) {
+    tft->fillScreen(0);
+    tft->startWrite();
+    StatusIcons::paint(*tft, filename);
+    tft->endWrite();
+  }
+
   // GIFDraw is called by AnimatedGIF library frame to screen
 
 #define BUFFER_SIZE 256 // Optimum is >= GIF width or integral division of width
@@ -33,8 +41,6 @@ public:
 
   // Draw a line of image directly on the LCD
   void GIFDraw(GIFDRAW *pDraw, int xOffset, int yOffset, int imageWidth, int imageHeight) {
-    tft->startWrite();
-
     int xOffsetFromLeft = CENTER_X + xOffset - imageWidth / 2;
     int yOffsetFromTop = CENTER_Y + yOffset - imageHeight / 2;
 
@@ -50,6 +56,7 @@ public:
     y = pDraw->iY + pDraw->y; // current line
     if (y >= DISPLAY_HEIGHT || pDraw->iX >= DISPLAY_WIDTH || iWidth < 1)
       return;
+    tft->startWrite();
 
     // Old image disposal
     s = pDraw->pPixels;

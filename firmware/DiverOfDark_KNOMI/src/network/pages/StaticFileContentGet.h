@@ -1,6 +1,8 @@
 #pragma once
 #include "AbstractPage.h"
 #include "LittleFS.h"
+#include <memory>
+#include <new>
 
 class StaticFileContentGet : public AbstractPage {
 public:
@@ -25,16 +27,18 @@ public:
     // only resources on FS are GIFs as of now
     httpd_resp_set_type(req, "image/gif");
 
-    int CHUNK_SIZE = 0x1000;
-    auto *chunk = new uint8_t[CHUNK_SIZE];
+    constexpr size_t chunkSize = 2048;
+    std::unique_ptr<uint8_t[]> chunk(new(std::nothrow) uint8_t[chunkSize]);
     fs::File file = LittleFS.open(filename);
-    size_t count;
-    while ((count = file.read(chunk, CHUNK_SIZE)) > 0) {
-      httpd_resp_send_chunk(req, (char *)chunk, (int)count);
+    if (!chunk || !file) return httpd_resp_send_500(req);
+    size_t remaining = file.size();
+    while (remaining) {
+      const size_t count = file.read(chunk.get(), remaining < chunkSize ? remaining : chunkSize);
+      if (!count || count > remaining ||
+          httpd_resp_send_chunk(req, reinterpret_cast<const char *>(chunk.get()), count) != ESP_OK)
+        return ESP_FAIL;
+      remaining -= count;
     }
-    file.close();
-
-    httpd_resp_send_chunk(req, nullptr, 0);
-    return ESP_OK;
+    return httpd_resp_send_chunk(req, nullptr, 0);
   }
 };

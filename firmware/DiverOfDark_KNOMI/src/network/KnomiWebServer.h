@@ -2,7 +2,7 @@
 #include "../Version.h"
 #include "../config/Config.h"
 #include "../generated/images.h"
-#include "../generated/knomiWebpage.h"
+#include "../generated/knomiWebpageV12.h"
 #include "Arduino.h"
 #include "Update.h"
 #include "WiFi.h"
@@ -13,6 +13,7 @@
 #include <esp_http_server.h>
 #include <esp_ota_ops.h>
 #include <set>
+#include <atomic>
 
 #include "UpdateProgress.h"
 #include "pages/ApiConfigWifiPost.h"
@@ -34,6 +35,7 @@
 class KnomiWebServer {
 private:
   httpd_handle_t server = nullptr;
+  bool authStorageReady = false;
   WifiManager *manager = nullptr;
 
   Config *config = nullptr;
@@ -59,7 +61,13 @@ private:
   ApiAuthPasswordPost *authPasswordPage = nullptr;
 
 public:
-  bool started = false;
+  std::atomic<bool> started{false};
+
+  bool healthy() const {
+    return started && rootPage->isRegistered() && updatePost->isRegistered() &&
+           apiStatusGet->isRegistered() && authStatusPage->isRegistered() &&
+           authPasswordPage->isRegistered() && authStorageReady;
+  }
 
   KnomiWebServer(Config *config, WifiManager *manager, UpdateProgress *progress) {
     this->config = config;
@@ -115,6 +123,7 @@ public:
 
       LV_LOG_INFO("Starting server on port: '%d'", httpdConfig.server_port);
       HttpBasicAuth::begin();
+      authStorageReady = HttpBasicAuth::healthy();
       if (httpd_start(&server, &httpdConfig) == ESP_OK) {
         // Set URI handlers
         LV_LOG_INFO("Registering URI handlers");

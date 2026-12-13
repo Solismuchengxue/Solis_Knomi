@@ -14,6 +14,29 @@
 #include "ArduinoCompat.h"
 #include "pages/ApiAuth.h"
 #include "pages/WebsocketLog.h"
+// Exercise the actual /update registration and dispatch with a simulated slot gate.
+// The guard's own flash checks and the upload parser have separate native suites.
+#define KNOMI_OTA_GUARD 1
+#define pdMS_TO_TICKS(n) (n)
+static unsigned millis() { return 0; }
+static void vTaskDelay(int) { assert(false); }
+static void delay(int) { assert(false); }
+constexpr int U_FLASH = 0;
+static struct {
+  bool begin(size_t, int) { assert(false); return false; }
+  bool setMD5(const char *) { return false; }
+  size_t write(uint8_t *, size_t) { return 0; }
+  bool end(bool) { return false; }
+  void abort() {}
+} Update;
+static struct { void restart() { assert(false); } } ESP;
+namespace OtaGuard {
+  static bool recovery = true;
+  static int probes;
+  bool canUpdate() { ++probes; return false; }
+  bool canRecover(bool configured) { return recovery && configured; }
+}
+#include "pages/UpdatePost.h"
 #include "KnomiErrorCallbacks.inc" // actual production callback bodies extracted by the test runner
 
 extern "C" int mbedtls_base64_decode(unsigned char *out, size_t capacity, size_t *written,
@@ -106,11 +129,39 @@ int main() {
   assert(ws_sends == 0); // a reused HTTP fd must never receive an old queued WS log
   auto first = request("/", HTTP_GET, ""); first.handle = &first;
   assert(!HttpBasicAuth::configured());
+  UpdateProgress progress;
+  UpdatePost ota(nullptr, &progress);
+  const auto upload = registered.back();
+  auto post = [&](const std::string &auth) {
+    auto r = request("/update", HTTP_POST, auth);
+    r.handle = &r;
+    r.user_ctx = upload.user_ctx;
+    r.content_len = r.body.size();
+    r.request_headers["Content-Type"] = "multipart/form-data; boundary=test";
+    assert(upload.handler(&r) == ESP_FAIL); // deliberately malformed body
+    r.handle = nullptr;
+    return r;
+  };
+  auto unconfigured = post("");
+  assert(unconfigured.status == "409 Conflict" && !unconfigured.body_read);
   assert(HttpBasicAuth::dispatch(&first, business) == 42); // open bootstrap, user-approved
   auto bootstrapWs = request("/ws", HTTP_GET, ""); bootstrapWs.handle = &bootstrapWs;
   assert(__wrap_httpd_ws_respond_server_handshake(&bootstrapWs, nullptr) == ESP_OK);
   assert(!HttpBasicAuth::setPassword("short", 5));
   assert(HttpBasicAuth::setPassword("synthetic-test-only-password", 28));
+  OtaGuard::probes = 0;
+  for (const auto *auth : {"", "Basic Zm9vOmJhcg=="}) {
+    auto unauthorized = post(auth);
+    denied(unauthorized);
+    assert(!unauthorized.body_read && !OtaGuard::probes);
+  }
+  OtaGuard::recovery = false;
+  auto locked = post(good);
+  assert(locked.status == "409 Conflict" && !locked.body_read);
+  OtaGuard::recovery = true;
+  auto repair = post(good);
+  assert(repair.status == "400 Bad Request" && repair.body_read == repair.content_len);
+  assert(OtaGuard::probes == 2);
   assert(HttpBasicAuth::configured());
   assert(!HttpBasicAuth::websocketAuthorized(bootstrapWs.handle, 7));
   assert(HttpBasicAuth::dispatch(&bootstrapWs, business) == ESP_FAIL);
@@ -204,6 +255,18 @@ int main() {
   save.status.clear(); save.response.clear(); save.request_headers["Content-Type"] = "application/json";
   assert(passwordRoute.handler(&save) == ESP_FAIL && HttpBasicAuth::configured());
   assert(save.status == "200 OK" && save.response == "{\"ok\":true,\"username\":\"admin\"}");
+  auto identity = request("/api/auth/status", HTTP_GET, good);
+  identity.handle = &identity; identity.user_ctx = statusRoute.user_ctx;
+  assert(statusRoute.handler(&identity) == ESP_OK);
+  if (identity.headers["X-KNOMI-Firmware"] != "1.2.0") {
+    std::cerr << "Cannot identify the running OTA candidate via authenticated status\n";
+    return 1;
+  }
+  assert(identity.response == "{\"configured\":true,\"username\":\"admin\"}");
+  auto blocked = request("/api/auth/status", HTTP_GET, "");
+  blocked.handle = &blocked; blocked.user_ctx = statusRoute.user_ctx;
+  assert(statusRoute.handler(&blocked) == ESP_FAIL); denied(blocked);
+  assert(!blocked.headers.count("X-KNOMI-Firmware"));
   auto unauthorizedChange = request("/api/auth/password", HTTP_POST, "");
   unauthorizedChange.handle = &unauthorizedChange; unauthorizedChange.user_ctx = passwordRoute.user_ctx;
   assert(passwordRoute.handler(&unauthorizedChange) == ESP_FAIL); denied(unauthorizedChange);

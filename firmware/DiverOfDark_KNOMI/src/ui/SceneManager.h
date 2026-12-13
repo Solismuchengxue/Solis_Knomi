@@ -1,6 +1,7 @@
 #pragma once
 #include "esp_task_wdt.h"
 #include "esp_timer.h"
+#include <atomic>
 #include "log.h"
 #include "network/WifiManager.h"
 #include "scenes/AbstractScene.h"
@@ -9,8 +10,12 @@
 
 class SceneManager {
 private:
+  std::atomic<uint32_t> frames{0};
   AbstractScene *currentScene = nullptr;
   SceneId currentSceneId;
+  using Notice = PrinterStatus::Notice;
+  Notice currentNotice = Notice::None;
+  bool returnToProgress = false;
   SceneDeps deps;
   Button *button;
 
@@ -18,12 +23,14 @@ private:
     esp_task_wdt_add(NULL);
     while (true) {
       esp_task_wdt_reset();
-      ((SceneManager *)arg)->refreshScene();
+      auto *manager = static_cast<SceneManager *>(arg);
+      manager->refreshScene();
       vTaskDelay(15);
     }
   }
 
 public:
+  uint32_t frameCount() const { return frames.load(); }
   explicit SceneManager(KnomiWebServer *webServer, UpdateProgress *progress, KlipperStreaming *klipperStreaming,
                         WifiManager *manager, UIConfig *config, KlipperConfig *klipperConfig, DisplayHAL *displayHAL,
                         Button *btn)
@@ -46,21 +53,19 @@ public:
 
     SwitchSceneRequest *switchSceneRequest = nullptr;
 
-    if (deps.progress->isInProgress && currentSceneId != SceneId::FirmwareUpdate) {
-      LV_LOG_INFO(("Switching to firmware update scene from " + String(currentSceneId)).c_str());
-      switchSceneRequest = new SwitchSceneRequest(deps, SceneId::FirmwareUpdate);
-    } else {
-      if (deps.mgr->isInConfigMode() && currentSceneId != SceneId::APConfig && currentSceneId != SceneId::BootupLogo) {
+    if (deps.progress->isInProgress) {
+      if (currentSceneId != SceneId::FirmwareUpdate)
+        switchSceneRequest = new SwitchSceneRequest(deps, SceneId::FirmwareUpdate);
+    } else if (deps.mgr->isInConfigMode()) {
+      if (currentSceneId != SceneId::APConfig && currentSceneId != SceneId::BootupLogo)
         switchSceneRequest = new SwitchSceneRequest(deps, SceneId::APConfig);
-        LV_LOG_INFO(("Switching to APConfig scene from " + String(currentSceneId)).c_str());
-      } else {
-        if (WiFi.isConnected() && !button->isPressed() && !deps.klipperStreaming->connected &&
-            currentSceneId != SceneId::NoKlipper && currentSceneId != SceneId::BootupLogo &&
-            currentSceneId != SceneId::APConfig) {
-          switchSceneRequest = new SwitchSceneRequest(deps, SceneId::NoKlipper);
-          LV_LOG_INFO(("Switching to NoKlipper scene from " + String(currentSceneId)).c_str());
-        }
-      }
+    } else if (WiFi.isConnected() && !button->isPressed() && !deps.klipperStreaming->connected &&
+               currentSceneId != SceneId::NoKlipper && currentSceneId != SceneId::BootupLogo &&
+               currentSceneId != SceneId::APConfig) {
+      switchSceneRequest = new SwitchSceneRequest(deps, SceneId::NoKlipper);
+    } else if (deps.klipperStreaming->connected && currentSceneId != SceneId::BootupLogo &&
+               currentSceneId != SceneId::APConfig && currentSceneId != SceneId::FirmwareUpdate) {
+      switchSceneRequest = printerNotice();
     }
 
     if (switchSceneRequest == nullptr) {
@@ -71,8 +76,6 @@ public:
       }
     }
 
-    currentScene->Tick();
-
     if (switchSceneRequest != nullptr) {
       LV_LOG_DEBUG(("Deleting current scene " + String(currentSceneId)).c_str());
       delete currentScene;
@@ -80,7 +83,35 @@ public:
       LV_LOG_DEBUG((String("Switching scene to ") + String(switchSceneRequest->id)).c_str());
       currentScene = switchSceneRequest->Provide();
       currentSceneId = switchSceneRequest->id;
+      currentNotice = switchSceneRequest->notice;
+      if (currentSceneId != SceneId::Status) returnToProgress = false;
       delete switchSceneRequest;
     }
+    // Never draw a superseded frame after a terminal event, fault or new job.
+    currentScene->Tick();
+    if (currentSceneId != SceneId::BootupLogo) ++frames;
+  }
+
+private:
+  SwitchSceneRequest *printerNotice() {
+    auto *stream = deps.klipperStreaming;
+    Notice notice = stream->status.take(millis());
+    if (notice == Notice::Success)
+      return new SwitchSceneRequest(deps, SceneId::Printing100Percent);
+
+    bool finishing = currentSceneId == SceneId::Printing100Percent || currentSceneId == SceneId::AfterPrint;
+    if (finishing && !stream->isPrinting() && (notice == Notice::Wipe || notice == Notice::Purge))
+      return nullptr;
+    if (notice != Notice::None) {
+      if (currentNotice == notice) return nullptr;
+      if (currentSceneId == SceneId::Printing1Percent || notice == Notice::Resume) returnToProgress = true;
+      if (notice == Notice::Cancel || notice == Notice::Error || notice == Notice::Offline) returnToProgress = false;
+      return new SwitchSceneRequest(deps, SceneId::Status, notice);
+    }
+    if (currentSceneId == SceneId::Status)
+      return new SwitchSceneRequest(deps, returnToProgress && stream->isPrinting() ? SceneId::Printing1Percent
+                                                                                   : SceneId::Standby);
+    if (finishing && stream->isPrinting()) return new SwitchSceneRequest(deps, SceneId::Standby);
+    return nullptr;
   }
 };

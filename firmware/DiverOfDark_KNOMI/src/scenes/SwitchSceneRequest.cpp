@@ -15,10 +15,13 @@
 #include "PrintingScene.h"
 #include "QGLevelingScene.h"
 #include "StandbyScene.h"
+#include "StatusScene.h"
 #include "VoronScene.h"
 
 AbstractScene *SwitchSceneRequest::Provide() {
   switch (id) {
+  case SceneId::Status:
+    return new StatusScene(deps, notice);
   case SceneId::Voron:
     return new VoronScene(deps);
   case SceneId::Leveling:

@@ -5,6 +5,7 @@
 #include "network/KlipperStreaming.h"
 #include "network/KnomiWebServer.h"
 #include "network/WifiManager.h"
+#include "ota/OtaGuard.h"
 #include "ui/DisplayHAL.h"
 #include "ui/SceneManager.h"
 #include "watchdog.h"
@@ -22,6 +23,7 @@ __attribute__((unused)) SceneManager *sceneManager = nullptr;
 DisplayHAL *displayHAL = nullptr;
 UpdateProgress *progress = nullptr;
 Watchdog *watchDog = nullptr;
+bool storageReady = false;
 
 uint32_t netcheck_nexttime = 0;
 
@@ -42,7 +44,7 @@ void logToSerial(const char *logLevel, const char *file, int line, const char *f
            func, msg, file, line);
   lastLogTime = t;
   xSemaphoreTake(xMutex, portMAX_DELAY);
-  ets_printf(buf);
+  ets_printf("%s", buf);
   xSemaphoreGive(xMutex);
 
   // printf(buf);
@@ -54,10 +56,11 @@ void logToSerial(const char *logLevel, const char *file, int line, const char *f
 __attribute__((unused)) void setup() {
   LV_LOG_INFO("Setup");
   Serial.begin(115200);
-  LittleFS.begin();
+  storageReady = LittleFS.begin();
   delay(200);
   LV_LOG_INFO("LittleFS started");
   config = new Config();
+  storageReady = storageReady && config->healthy();
   LV_LOG_INFO("Config created");
   wifiManager = new WifiManager(config);
   LV_LOG_INFO("WifiManager created");
@@ -87,6 +90,7 @@ __attribute__((unused)) void loop() {
   if (nowtime > netcheck_nexttime) {
     wifiManager->tick();
     webServer->tick();
+    OtaGuard::tick(storageReady && webServer->healthy(), sceneManager->frameCount());
     netcheck_nexttime = nowtime + 100UL;
   }
 }

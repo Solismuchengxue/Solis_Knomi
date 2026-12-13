@@ -8,6 +8,7 @@
 class Config : BaseConfig {
 private:
   const char *configPath = "/config.json";
+  bool readable = true;
 
   JsonDocument doc = JsonDocument();
 
@@ -25,9 +26,6 @@ private:
     networkConfig = new NetworkConfig(networkObject);
     klipperConfig = new KlipperConfig(klipperObject);
     uiConfig = new UIConfig(uiObject);
-    String buffer;
-    serializeJson(doc, buffer);
-    LV_LOG_INFO(buffer.c_str());
   }
 
 public:
@@ -35,22 +33,22 @@ public:
     fs::File file = LittleFS.open(configPath, "r");
     if (file) {
       const String &fileString = file.readString();
-      LV_LOG_INFO("File:");
-      LV_LOG_INFO(fileString.c_str());
       DeserializationError error = deserializeJson(doc, fileString.c_str());
+      readable = !error && doc.is<JsonObject>();
       if (error) {
         LV_LOG_WARN("Failed to deserialize config: ");
         LV_LOG_WARN(error.c_str());
         doc.clear();
       }
     } else {
-      LV_LOG_INFO("No file loaded, creating new config");
+      readable = !LittleFS.exists(configPath);
       doc.to<JsonObject>();
     }
     file.close();
     init();
   }
 
+  bool healthy() const { return readable && !doc.overflowed(); }
   NetworkConfig *getNetworkConfig() { return this->networkConfig; }
   KlipperConfig *getKlipperConfig() { return this->klipperConfig; }
   UIConfig *getUiConfig() { return this->uiConfig; }

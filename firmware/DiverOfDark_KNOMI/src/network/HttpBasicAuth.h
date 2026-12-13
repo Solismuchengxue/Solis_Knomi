@@ -3,6 +3,7 @@
 
 namespace HttpBasicAuth {
 void begin();
+bool healthy();
 bool configured();
 bool setPassword(const char *password, size_t length);
 bool websocketAuthorized(httpd_handle_t server, int fd);
