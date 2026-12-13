@@ -10,6 +10,20 @@ v1.2.0 增加八种状态提示、可自定义 GIF 的手机 WebUI 和 OTA 启�
 
 ---
 
+## 手机 WebUI 预览
+
+以下截图来自 v1.2.0 正式固件内嵌的 WebUI，使用示例网络配置和存储数据。点击图片可查看原图，操作说明见[手机 WebUI](#手机-webui)。
+
+| 设置 | 维护 | 宏示例 |
+|:---:|:---:|:---:|
+| [![Wi-Fi、Klipper 地址和打印进度设置](docs/webui/setup.png)](docs/webui/setup.png) | [![固件更新与管理员密码](docs/webui/update.png)](docs/webui/update.png) | [![Klipper 宏配置与整段复制](docs/webui/macro.png)](docs/webui/macro.png) |
+
+| 主题 · 打印状态 | 主题 · 设备动作 | 主题 · 系统状态 |
+|:---:|:---:|:---:|
+| [![打印、暂停、恢复、取消与完成](docs/webui/printing.png)](docs/webui/printing.png) | [![加热、校准、断料、擦嘴与排废](docs/webui/actions.png)](docs/webui/actions.png) | [![开机、待机、配网与离线](docs/webui/system.png)](docs/webui/system.png) |
+
+---
+
 ## 硬件信息
 
 | 项目 | 详情 |
