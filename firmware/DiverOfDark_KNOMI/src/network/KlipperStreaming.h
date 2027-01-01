@@ -212,7 +212,6 @@ private:
     if (state == "ready") {
       if (!isReady) {
         latestEventTime = 0; // Klipper monotonic time may restart after a reconnect.
-        homing = probing = qgling = heating_nozzle = heating_bed = false;
         bedTarget = extruderTarget = 0;
         status.reset();
       }
@@ -231,8 +230,6 @@ private:
       if (stamp < latestEventTime) return;
       latestEventTime = stamp;
     }
-    if (snapshot) homing = probing = qgling = heating_nozzle = heating_bed = false;
-    status.update(object, snapshot, millis());
     for (JsonPair iter : object) {
       String key = iter.key().c_str();
       JsonObject value = iter.value().as<JsonObject>();
@@ -288,35 +285,17 @@ private:
           this->display_status_progress = value["progress"].as<float>() * 100;
           LV_LOG_INFO("Display Status Progress: %f", this->display_status_progress);
         }
-      } else if (key == "idle_timeout" || key.startsWith("filament_switch_sensor ")) {
-        // Sensor deltas were merged with print_stats as a single display update.
-      } else if (key == "gcode_macro _KNOMI_STATUS") {
-        if (value["homing"].is<bool>()) {
-          this->homing = value["homing"].as<bool>();
-          LV_LOG_INFO("Homing: %i", this->homing);
-        }
-        if (value["probing"].is<bool>()) {
-          this->probing = value["probing"].as<bool>();
-          LV_LOG_INFO("Probing: %i", this->probing);
-        }
-        if (value["qgling"].is<bool>()) {
-          this->qgling = value["qgling"].as<bool>();
-          LV_LOG_INFO("QGLing: %i", this->qgling);
-        }
-        if (value["heating_nozzle"].is<bool>()) {
-          this->heating_nozzle = value["heating_nozzle"].as<bool>();
-          LV_LOG_INFO("Heating nozzle: %i", this->heating_nozzle);
-        }
-        if (value["heating_bed"].is<bool>()) {
-          this->heating_bed = value["heating_bed"].as<bool>();
-          LV_LOG_INFO("Heating bed: %i", this->heating_bed);
-        }
+      } else if (key == "idle_timeout" || key.startsWith("filament_switch_sensor ") ||
+                 key == "gcode_macro _KNOMI_STATUS") {
+        // Merged with print_stats below.
       } else {
         String ser;
         serializeJson(value, ser);
         LV_LOG_INFO("Unexpected key: %s / %s", key.c_str(), ser.c_str());
       }
     }
+    // Publish a cleared action only after applying progress from this same frame.
+    status.update(object, snapshot, millis());
   }
 
   void updatePosition(const JsonObject &value) {
@@ -419,20 +398,14 @@ public:
   int file_gcode_end_byte = 0;
   float file_filament_total = 0;
 
-  bool homing = false;
-  bool probing = false;
-  bool qgling = false;
-  bool heating_nozzle = false;
-  bool heating_bed = false;
-
   String toolheadStatus;
   PrinterStatus status;
 
   bool isPrinting() const { return status.printing(); };
 
-  bool isHeatingBed() const { return heating_bed || bedTemperature + 3 < bedTarget; };
+  bool isHeatingBed() const { return bedTemperature + 3 < bedTarget; };
 
-  bool isHeatingExtruder() const { return heating_nozzle || extruderTemperature + 3 < extruderTarget; };
+  bool isHeatingExtruder() const { return extruderTemperature + 3 < extruderTarget; };
 
   explicit KlipperStreaming(Config *config) { this->config = config; }
 

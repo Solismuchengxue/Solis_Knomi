@@ -18,7 +18,7 @@
 
 ## 本地验证和构建
 
-按[根 README](../README.md)准备 v1.2.0 的四个生成输入并构建固件。前端重建只会更新 `knomiWebpageV12.h`，不要混用 v1.1.0 的 `knomiWebpage.h`。历史脚本 `Build-AuthCandidate.ps1` 仅适用于 v1.1.0 标签。
+按[根 README](../README.md)准备 v1.2.1 的四个生成输入并构建固件。前端重建只会更新 `knomiWebpageV12.h`，不要混用 v1.1.0 的 `knomiWebpage.h`。历史脚本 `Build-AuthCandidate.ps1` 仅适用于 v1.1.0 标签。
 
 在固件目录执行（`python` 指已核验的 PlatformIO 专用解释器；原生测试需 Windows MSVC、Windows SDK 和已解析的项目依赖）：
 
@@ -41,4 +41,4 @@ node ui-ng/tests/upload-roundtrip.mjs .pio/build/knomiv1-4mb/firmware.bin
 4. 已登录后人工检查设置、主题浏览、日志 WS 和固件更新界面仍可使用；本地构建/测试不替代真实浏览器和硬件验收。
 5. 已装机设备只允许应用 OTA。升级前排除自动断电及定时关机，确认登录和在线回退路径。回退时通过仍可用的已认证 WebUI 上传核验过的兼容应用（优先使用该设备上一次正常运行的带认证版本）。WebUI 不可用时停止，不走 USB、串口或拆机恢复，不清除设置。
 
-v1.2.0 的页脚、`/api/status` 的 `firmwareVersion` 和 `/api/auth/status` 的 `X-KNOMI-Firmware` 来自 `src/FirmwareVersion.h`。旧的 `hash`、`branch` 和时间戳字段仍来自上游生成输入，并不标识本次构建。以 Release 标签、`build-info.json` 和 `SHA256SUMS.txt` 为准。
+v1.2.1 的页脚、`/api/status` 的 `firmwareVersion` 和 `/api/auth/status` 的 `X-KNOMI-Firmware` 来自 `src/FirmwareVersion.h`。旧的 `hash`、`branch` 和时间戳字段仍来自上游生成输入，并不标识本次构建。以 Release 标签、`build-info.json` 和 `SHA256SUMS.txt` 为准。

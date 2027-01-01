@@ -258,7 +258,7 @@ int main() {
   auto identity = request("/api/auth/status", HTTP_GET, good);
   identity.handle = &identity; identity.user_ctx = statusRoute.user_ctx;
   assert(statusRoute.handler(&identity) == ESP_OK);
-  if (identity.headers["X-KNOMI-Firmware"] != "1.2.0") {
+  if (identity.headers["X-KNOMI-Firmware"] != "1.2.1") {
     std::cerr << "Cannot identify the running OTA candidate via authenticated status\n";
     return 1;
   }

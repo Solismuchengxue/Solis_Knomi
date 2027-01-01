@@ -8,7 +8,8 @@
 // JsonObject or a String owned by the receive buffer across that boundary.
 class PrinterStatus {
 public:
-  enum class Notice { None, Success, Paused, Resume, Cancel, Runout, Error, Offline, Wipe, Purge };
+  enum class Notice { None, Success, Paused, Resume, Cancel, Runout, Error, Offline, Wipe, Purge,
+                      Home, Probe, QGL, HeatBed, HeatNozzle };
 
 private:
   enum class Job { Idle, Printing, Paused, Complete, Cancelled, Error };
@@ -31,6 +32,27 @@ private:
   uint32_t since = 0;
   bool cleaning = false, purging = false;
 
+  // A missed falling edge must not cover the progress display indefinitely.
+  // Repeated true snapshots are not new actions. Rearm only on false/reset.
+  struct Action {
+    bool high = false, suppressed = false;
+    uint32_t started = 0;
+
+    void update(JsonVariantConst field, bool snapshot, uint32_t now) {
+      if (!snapshot && !field.is<bool>()) return;
+      bool value = field.is<bool>() && field.as<bool>();
+      if (value && !high) started = now;
+      if (!value) suppressed = false;
+      high = value;
+    }
+
+    bool active(uint32_t now) {
+      if (high && int32_t(now - started) >= 10 * 60 * 1000) suppressed = true;
+      return high && !suppressed;
+    }
+  };
+  Action home, probe, qgl, heatBed, heatNozzle;
+
   static Job decode(const char *value) {
     if (!strcmp(value, "printing")) return Job::Printing;
     if (!strcmp(value, "paused")) return Job::Paused;
@@ -48,6 +70,7 @@ public:
     event = Notice::None;
     extruder = toolhead = Sensor{};
     cleaning = purging = false;
+    home = probe = qgl = heatBed = heatNozzle = Action{};
   }
 
   void update(JsonObjectConst data, bool snapshot, uint32_t now) {
@@ -61,6 +84,11 @@ public:
     extruder.update(data["filament_switch_sensor extruder_sensor"]);
     toolhead.update(data["filament_switch_sensor toolhead_sensor"]);
     JsonObjectConst flags = data["gcode_macro _KNOMI_STATUS"];
+    home.update(flags["homing"], snapshot, now);
+    probe.update(flags["probing"], snapshot, now);
+    qgl.update(flags["qgling"], snapshot, now);
+    heatBed.update(flags["heating_bed"], snapshot, now);
+    heatNozzle.update(flags["heating_nozzle"], snapshot, now);
     if (flags["cleaning"].is<bool>()) cleaning = flags["cleaning"].as<bool>();
     if (flags["purging"].is<bool>()) purging = flags["purging"].as<bool>();
 
@@ -71,6 +99,10 @@ public:
     // A fresh connection starts idle. A historical terminal snapshot cannot
     // create an event, and resubscription to the same state never restarts one.
     bool active = job == Job::Printing || job == Job::Paused;
+    if (active && next != Job::Printing && next != Job::Paused) {
+      for (auto action : {&home, &probe, &qgl, &heatBed, &heatNozzle})
+        action->suppressed = action->high;
+    }
     if (active && next == Job::Complete) event = Notice::Success;
     else if (active && next == Job::Cancelled) event = Notice::Cancel;
     else if (job == Job::Paused && next == Job::Printing) event = Notice::Resume;
@@ -100,6 +132,11 @@ public:
     event = Notice::None;
     if (cleaning) return Notice::Wipe;
     if (purging) return Notice::Purge;
+    if (home.active(now)) return Notice::Home;
+    if (probe.active(now)) return Notice::Probe;
+    if (qgl.active(now)) return Notice::QGL;
+    if (heatBed.active(now)) return Notice::HeatBed;
+    if (heatNozzle.active(now)) return Notice::HeatNozzle;
     return Notice::None;
   }
 };

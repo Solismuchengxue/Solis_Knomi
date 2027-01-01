@@ -12,7 +12,7 @@ public:
   ~HomingScene() override { delete ri_home; }
 
   SwitchSceneRequest *NextScene() override {
-    if (!deps.klipperStreaming->homing && ri_home->isPlayedToEnd()) {
+    if (ri_home->isPlayedToEnd()) {
       return new SwitchSceneRequest(deps, SceneId::Standby);
     }
     return nullptr;

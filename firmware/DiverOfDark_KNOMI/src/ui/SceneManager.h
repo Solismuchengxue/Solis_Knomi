@@ -68,7 +68,9 @@ public:
       switchSceneRequest = printerNotice();
     }
 
-    if (switchSceneRequest == nullptr) {
+    // While a notice owns the display, a GIF loop or temperature delta
+    // must not send the action back through standby.
+    if (switchSceneRequest == nullptr && currentNotice == Notice::None) {
       switchSceneRequest = currentScene->NextScene();
       if (switchSceneRequest != nullptr) {
         LV_LOG_INFO(
@@ -84,7 +86,7 @@ public:
       currentScene = switchSceneRequest->Provide();
       currentSceneId = switchSceneRequest->id;
       currentNotice = switchSceneRequest->notice;
-      if (currentSceneId != SceneId::Status) returnToProgress = false;
+      if (currentNotice == Notice::None) returnToProgress = false;
       delete switchSceneRequest;
     }
     // Never draw a superseded frame after a terminal event, fault or new job.
@@ -93,6 +95,17 @@ public:
   }
 
 private:
+  static SceneId noticeScene(Notice notice) {
+    switch (notice) {
+    case Notice::Home: return SceneId::Homing;
+    case Notice::Probe: return SceneId::Leveling;
+    case Notice::QGL: return SceneId::QGLeveling;
+    case Notice::HeatBed: return SceneId::BedHeating;
+    case Notice::HeatNozzle: return SceneId::ExtruderHeating;
+    default: return SceneId::Status;
+    }
+  }
+
   SwitchSceneRequest *printerNotice() {
     auto *stream = deps.klipperStreaming;
     Notice notice = stream->status.take(millis());
@@ -100,17 +113,22 @@ private:
       return new SwitchSceneRequest(deps, SceneId::Printing100Percent);
 
     bool finishing = currentSceneId == SceneId::Printing100Percent || currentSceneId == SceneId::AfterPrint;
-    if (finishing && !stream->isPrinting() && (notice == Notice::Wipe || notice == Notice::Purge))
+    if (finishing && !stream->isPrinting() &&
+        (notice == Notice::Wipe || notice == Notice::Purge || noticeScene(notice) != SceneId::Status))
       return nullptr;
     if (notice != Notice::None) {
       if (currentNotice == notice) return nullptr;
       if (currentSceneId == SceneId::Printing1Percent || notice == Notice::Resume) returnToProgress = true;
       if (notice == Notice::Cancel || notice == Notice::Error || notice == Notice::Offline) returnToProgress = false;
-      return new SwitchSceneRequest(deps, SceneId::Status, notice);
+      return new SwitchSceneRequest(deps, noticeScene(notice), notice);
     }
-    if (currentSceneId == SceneId::Status)
-      return new SwitchSceneRequest(deps, returnToProgress && stream->isPrinting() ? SceneId::Printing1Percent
-                                                                                   : SceneId::Standby);
+    if (currentNotice != Notice::None) {
+      // Never route an active job through standby's temperature heuristic.
+      if (stream->isPrinting())
+        return new SwitchSceneRequest(deps, returnToProgress ? SceneId::Printing1Percent : SceneId::BeforePrint);
+      if (currentSceneId == SceneId::Status) return new SwitchSceneRequest(deps, SceneId::Standby);
+      currentNotice = Notice::None; // Allow an idle action to finish its animation.
+    }
     if (finishing && stream->isPrinting()) return new SwitchSceneRequest(deps, SceneId::Standby);
     return nullptr;
   }

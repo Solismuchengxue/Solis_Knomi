@@ -13,13 +13,7 @@ public:
   ~StandbyScene() override { delete ri_standby; }
 
   SwitchSceneRequest *NextScene() override {
-    if (deps.klipperStreaming->homing)
-      return new SwitchSceneRequest(deps, SceneId::Homing);
-    else if (deps.klipperStreaming->probing)
-      return new SwitchSceneRequest(deps, SceneId::Leveling);
-    else if (deps.klipperStreaming->qgling)
-      return new SwitchSceneRequest(deps, SceneId::QGLeveling);
-    else if (deps.klipperStreaming->isHeatingBed())
+    if (deps.klipperStreaming->isHeatingBed())
       return new SwitchSceneRequest(deps, SceneId::BedHeating);
     else if (deps.klipperStreaming->isHeatingExtruder())
       return new SwitchSceneRequest(deps, SceneId::ExtruderHeating);

@@ -209,6 +209,72 @@ int main() {
   expect("Home");
   frame(R"({"method":"notify_klippy_disconnected"})"); expect("OFFLINE");
   ready(); state("standby", true); expect("Standby");
+  // The old standby-only dispatch missed every macro once the progress arc was up.
+  config.k.method = "slicer";
+  auto flags = [&](string fields) { update("\"gcode_macro _KNOMI_STATUS\":{" + fields + "}"); };
+  auto nextFrame = [&](const char *want) { ++clockMs; display.refreshScene(); check(screen == want, want); };
+  for (auto percent : {0, 37}) {
+    update("\"print_stats\":{\"state\":\"printing\"},\"display_status\":{\"progress\":" +
+           string(percent ? "0.37" : "0") + "}", true);
+    const char *progress = percent ? "37%" : "0%";
+    expect(progress);
+    for (auto item : std::vector<std::pair<string,string>>{{"homing","Home"},{"qgling","qgling"},{"probing","probing"},
+                                                            {"heating_nozzle","ext_temp"},{"heating_bed","bed_temp"}}) {
+      flags("\"" + item.first + "\":true");
+      nextFrame(item.second.c_str());
+      draw(item.first == "heating_bed" ? 47000 : 950);
+      check(screen == item.second, "hold while flag is true");
+      flags("\"" + item.first + "\":false");
+      nextFrame(progress);
+    }
+    state("standby"); expect("Standby");
+  }
+  update(R"("print_stats":{"state":"printing"},"display_status":{"progress":0})");
+  expect("0%");
+  flags(R"("homing":true)"); nextFrame("Home");
+  flags(R"("homing":false,"qgling":true)"); nextFrame("qgling");
+  draw(20000); check(screen == "qgling", "Z tilt remains visible");
+  flags(R"("qgling":false,"probing":true)"); nextFrame("probing");
+  update(R"("heater_bed":{"target":60,"temperature":36},"display_status":{"progress":0.625})");
+  flags(R"("probing":false,"heating_nozzle":true)"); nextFrame("ext_temp");
+  flags(R"("heating_nozzle":false,"heating_bed":true)"); nextFrame("bed_temp");
+  flags(R"("heating_bed":false)"); nextFrame("62%");
+  update(R"("heater_bed":{"target":0})");
+  flags(R"("probing":true,"purging":true)"); expect("PURGE");
+  flags(R"("cleaning":true,"purging":false)"); expect("WIPE");
+  flags(R"("cleaning":false)"); nextFrame("probing");
+  state("paused"); expect("PAUSED"); state("printing"); expect("RESUME");
+  draw(1600); check(screen == "probing", "action survives pause");
+  state("cancelled"); expect("CANCEL"); draw(3100); expect("Standby");
+  state("printing"); expect("62%");
+  flags(R"("qgling":true)"); expect("qgling");
+  state("error"); expect("ERROR"); state("standby"); expect("Standby");
+  state("printing"); expect("62%");
+  flags(R"("heating_bed":true)"); expect("bed_temp");
+  state("complete"); expect("AfterPrinting"); draw(5100); expect("Standby");
+  state("printing"); expect("62%");
+  flags(R"("homing":true)"); expect("Home");
+  state("printing", true); nextFrame("62%");
+  flags(R"("probing":true)"); expect("probing");
+  draw(590000);
+  update(R"("print_stats":{"state":"printing"},"gcode_macro _KNOMI_STATUS":{"probing":true})", true);
+  draw(20000); expect("62%");
+  flags(R"("probing":true)"); expect("62%");
+  flags(R"("probing":false)"); flags(R"("probing":true)"); expect("probing");
+  update(R"("filament_switch_sensor extruder_sensor":{"enabled":true,"filament_detected":false})");
+  expect("RUNOUT");
+  update(R"("filament_switch_sensor extruder_sensor":{"filament_detected":true})"); expect("probing");
+  state("standby"); expect("Standby");
+  // A subscription can land during an action, before the first progress frame.
+  update(R"("print_stats":{"state":"printing"},"gcode_macro _KNOMI_STATUS":{"heating_bed":true},"heater_bed":{"temperature":35,"target":60})", true);
+  expect("bed_temp");
+  flags(R"("heating_bed":false)"); expect("62%");
+  state("standby"); expect("bed_temp"); // idle temperature fallback is still available
+  update(R"("heater_bed":{"target":0})"); expect("Standby");
+  flags(R"("homing":true)"); expect("Home");
+  ota.isInProgress = true; expect("50%"); ota.isInProgress = false; expect("Home");
+  frame(R"({"method":"notify_klippy_disconnected"})"); expect("OFFLINE");
+  ready(); state("standby", true); expect("Standby");
   SceneDeps deps(&stream,&ota,&wifi,&web,&styles,&hal,&config.k);
   using N = PrinterStatus::Notice;
   for (auto item : std::vector<std::pair<N,string>>{{N::Paused,"Paused.gif"},{N::Resume,"Resume.gif"},

@@ -11,7 +11,7 @@ public:
   ~LevelingScene() override { delete ri_leveling; }
 
   SwitchSceneRequest *NextScene() override {
-    if (!deps.klipperStreaming->probing && ri_leveling->isPlayedToEnd()) {
+    if (ri_leveling->isPlayedToEnd()) {
       return new SwitchSceneRequest(deps, SceneId::Standby);
     }
     return nullptr;

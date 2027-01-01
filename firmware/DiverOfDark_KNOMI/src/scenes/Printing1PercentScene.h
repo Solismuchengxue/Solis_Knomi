@@ -21,6 +21,10 @@ public:
       return new SwitchSceneRequest(deps, SceneId::Standby);
     };
 
+    return nullptr;
+  }
+
+  void Tick() override {
     int progress = this->getPrintProgress();
     // A rounded/M73 percentage is not a terminal event. SceneManager handles
     // the observed job transition even if this scene never got a frame.
@@ -28,10 +32,6 @@ public:
     text->setText(result);
     arc->setProgress(progress);
 
-    return nullptr;
-  }
-
-  void Tick() override {
     arc->tick(deps.displayHAL);
     text->tick(deps.displayHAL);
   }
