@@ -63,6 +63,11 @@ async function run(browser) {
         assert.equal(await el('.kdefault').count(),[4,3,1][i]);
         assert(!(await el('#klist').innerText()).includes('config.json'));
     }
+    await el('.ktabs button').nth(1).click();
+    await el('.krow').filter({hasText:'Home.gif'}).locator('.kthumb').click();
+    assert.equal(await el('dialog[open] a').getAttribute('href'),
+        'https://github.com/Solismuchengxue/Solis_Knomi/blob/main/data/Home.gif');
+    await click('dialog[open] .kclose');
     await el('.ktabs button').first().click();
     const row = el('.krow').filter({hasText:'Paused.gif'});
     await row.locator('.kthumb').click();

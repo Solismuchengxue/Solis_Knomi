@@ -35,9 +35,9 @@ v1.2.1 修复了打印进度遮挡归零、探测、调平和加热动画的问�
 
 ### PCB
 
-![PCB](pcb_image.jpg)
+![PCB](hardware/pcb_image.jpg)
 
-> 数据手册：[ESP32-D0WDQ6-V3数据手册.pdf](ESP32-D0WDQ6-V3数据手册.pdf)
+> 数据手册：[ESP32-D0WDQ6-V3数据手册.pdf](hardware/ESP32-D0WDQ6-V3数据手册.pdf)
 
 ---
 
@@ -54,22 +54,23 @@ GC9A01_CS   : GPIO5        LCD_BL     : GPIO2        BOOT : GPIO0
 ## 目录结构
 
 ```
-.
-├── README.md
-├── pcb_image.jpg                         # PCB 实物图
-├── ESP32-D0WDQ6-V3数据手册.pdf
-│
-├── firmware/DiverOfDark_KNOMI/           # ✅ 当前固件源码
-│   ├── platformio.ini                    #   含 knomiv1-4mb 环境
-│   ├── boards/esp32r8_4mb.json           #   4MB Flash 板子定义
-│   ├── src/hal/pinout_knomi_v1.h         #   V1 引脚定义
-│   ├── src/tft_setup.h                   #   TFT_eSPI 驱动配置
-│   ├── src/network/KlipperStreaming.h    #   Moonraker WebSocket 通信
-│   └── data/                             #   GIF 图片资源
-│
-├── docs/releases/                        # 版本说明
-├── release/README.md                     # 发行入口和历史工具说明
-└── .gitignore
+Solis_Knomi/
+├── platformio.ini                # 默认 knomiv1-4mb
+├── partition.csv                 # V1 双 OTA 槽和文件系统
+├── boards/                       # 板型定义
+├── src/                          # 固件、显示及 Moonraker 通信
+│   └── generated/                # 生成输入（见下方编译说明）
+├── data/                         # 默认 GIF 原图
+├── fonts/                        # 字体
+├── themes/                       # 主题
+├── ui-ng/                        # WebUI 和宏示例
+├── scripts/                      # 构建脚本
+├── tests/                        # 固件主机测试
+├── hardware/                     # PCB 图片和芯片手册
+├── docs/                         # 发行说明、界面截图及上游资料
+├── tools/rs-flasher/             # 上游工具，不用于已装机设备
+├── release/                      # 发行入口和历史工具说明
+└── firmware/DiverOfDark_KNOMI/data/  # 仅供旧版 WebUI 查看原图
 ```
 
 ---
@@ -78,26 +79,27 @@ GC9A01_CS   : GPIO5        LCD_BL     : GPIO2        BOOT : GPIO0
 
 ### 依赖
 
+准备好 PlatformIO 和 Node.js（含 npm）。以下命令中的 `pip` 应使用 PlatformIO 所在的 Python 环境。
+
 ```powershell
 # PlatformIO + espressif32 @ 6.13.0
 pio pkg install --platform "espressif32 @ 6.13.0"
 pip install intelhex
 ```
 
-从 GitHub 新取源码时，还需将同版本 Release 的 `generated-assets.zip` 解压到 `firmware/DiverOfDark_KNOMI/`，得到 `src/generated/` 下的 `images.cpp`、`images.h`、`Version.cpp` 和 `knomiWebpageV12.h`。它们按上游规则不进入 Git；GitHub 自动生成的源码压缩包不包含这些文件。
+当前开发版直接用仓库根目录打开 PlatformIO。首次编译时，把 [v1.2.1 的 generated-assets.zip](https://github.com/Solismuchengxue/Solis_Knomi/releases/download/v1.2.1/generated-assets.zip) 解压到**仓库根目录**，确认 `src/generated/` 下有 `images.cpp`、`images.h`、`Version.cpp` 和 `knomiWebpageV12.h`。它们不随 Git 分发。下方 WebUI 构建会重新生成最后一个文件。已有本地生成资源时，不要覆盖自己的改动。
+
+如果检出 v1.2.1 或更早的历史标签，请按该标签的说明使用当时的目录和配套资源包。当前源码构建的镜像与已发布的 v1.2.1 二进制不同，下载正式固件时请以 Release 的校验值为准。
 
 ### 编译
 
 ```powershell
-cd firmware/DiverOfDark_KNOMI
-
-# 如需重建 WebUI，执行以下两行；直接使用同版本生成包时可跳过
+# 在仓库根目录执行。当前开发版需要重建 WebUI，以更新“查看原图”链接。
 npm --prefix ui-ng ci
 npm --prefix ui-ng run build
 
 # 编译应用固件，输出 .pio/build/knomiv1-4mb/firmware.bin
 pio run -e knomiv1-4mb
-
 ```
 
 ### 新板与升级范围
@@ -121,7 +123,7 @@ pio run -e knomiv1-4mb
 - **维护**：上传应用固件、设置或修改管理员密码。升级时请等待设备重启，再刷新核对版本；若提示结果未知，不要直接重传。
 - **主题**：按打印状态、设备动作、系统状态分组。点缩略图预览，选对应行上传或替换 GIF（最大 240 × 240，建议方形）。替换时需容纳新文件并预留 8 KiB，传输完整且文件结构检查通过后才替换旧图。
 - 暂停、恢复、取消、异常、断料、擦嘴、排废、Klipper 离线分别可用 `Paused.gif`、`Resume.gif`、`Cancel.gif`、`Error.gif`、`Runout.gif`、`Wipe.gif`、`Purge.gif`、`Offline.gif`。未上传或播放失败时使用内置彩色静态图标。点预览中的「恢复默认」会删除该项自定义 GIF。应用 OTA 不覆盖原主题。
-- **宏示例**：[新机配置示例](firmware/DiverOfDark_KNOMI/ui-ng/src/knomi.cfg) 可整段复制。默认包含热床网格探测，需已配置 `[bed_mesh]`。不要重复定义已有宏；擦嘴、排废包装宏需相应的实际动作宏。网页不会修改打印机配置。
+- **宏示例**：[新机配置示例](ui-ng/src/knomi.cfg) 可整段复制。默认包含热床网格探测，需已配置 `[bed_mesh]`。不要重复定义已有宏；擦嘴、排废包装宏需相应的实际动作宏。网页不会修改打印机配置。
 
 ### WebUI 管理密码
 
@@ -202,7 +204,7 @@ WebUI 管理密码只保护 KNOMI 自身的 HTTP 服务，不是 Moonraker 登�
 
 ---
 
-## 编译参数
+## 编译参数（v1.2.1 正式版）
 
 | 指标 | 值 |
 |---|---|

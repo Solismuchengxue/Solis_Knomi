@@ -1,4 +1,4 @@
-> **Solis_Knomi v1.2.0** targets KNOMI V1 with 4 MB flash and no PSRAM only. Follow the [project README](../../README.md) and [release notes](../../docs/releases/v1.2.0.md) for builds and application-only OTA. The upstream notes below describe other hardware and older workflows; they are not Solis installation instructions.
+> **Upstream archive only.** For Solis_Knomi V1 (4 MB, no PSRAM), use the [project README](../../README.md) and [current macro example](../../ui-ng/src/knomi.cfg). The [original guide](KNOMI_USER_GUIDE.pdf), legacy macros and instructions below are historical references, not instructions for installed devices.
 
 # Compatibility
 Currently this firmware supports both KNOMI V1 and KNOMI V2.

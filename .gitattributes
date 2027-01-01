@@ -1,0 +1,2 @@
+# Keep the embedded WebUI template identical on Windows checkouts.
+/ui-ng/src/index.html text eol=lf

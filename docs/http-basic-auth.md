@@ -18,9 +18,9 @@
 
 ## 本地验证和构建
 
-按[根 README](../README.md)准备 v1.2.1 的四个生成输入并构建固件。前端重建只会更新 `knomiWebpageV12.h`，不要混用 v1.1.0 的 `knomiWebpage.h`。历史脚本 `Build-AuthCandidate.ps1` 仅适用于 v1.1.0 标签。
+按[根 README](../README.md)将 v1.2.1 的四个生成输入解压到仓库根目录，再按当前源码重建 WebUI 和固件。前端重建只会更新 `knomiWebpageV12.h`，不要混用 v1.1.0 的 `knomiWebpage.h`。历史脚本 `Build-AuthCandidate.ps1` 仅适用于 v1.1.0 标签。
 
-在固件目录执行（`python` 指已核验的 PlatformIO 专用解释器；原生测试需 Windows MSVC、Windows SDK 和已解析的项目依赖）：
+在仓库根目录执行（`python` 指已核验的 PlatformIO 专用解释器；原生测试需 Windows MSVC、Windows SDK 和已解析的项目依赖）：
 
 ```powershell
 python -B -m unittest discover -s tests -v

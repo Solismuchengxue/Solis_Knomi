@@ -10,7 +10,7 @@ $reviewRoot = Join-Path $firmwareRoot '.pio\http-basic-auth-review-20261122'
 $null = New-Item -ItemType Directory -Path $reviewRoot -Force
 $logPath = Join-Path $reviewRoot 'build.log'
 $manifestPath = Join-Path $reviewRoot 'candidate-manifest.json'
-$repoRoot = [IO.Path]::GetFullPath((Join-Path $firmwareRoot '..\..'))
+$repoRoot = $firmwareRoot
 
 function Get-Evidence([string]$LiteralPath) {
     if (Test-Path -LiteralPath $LiteralPath -PathType Leaf) {

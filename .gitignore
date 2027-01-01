@@ -8,6 +8,8 @@ __pycache__/
 # PlatformIO build artifacts
 .pio/
 .pioenvs/
+/src/generated/
+/release/local/
 
 # Node.js
 node_modules/
@@ -32,3 +34,26 @@ esp_flash_download_tool/
 
 # Release ZIP archives (generated locally)
 release/*.zip
+
+# Additional PlatformIO, IDE and macOS metadata
+.piolibdeps
+.clang_complete
+.gcc-flags.json
+.AppleDouble
+.LSOverride
+Icon
+._*
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+.idea
+.build

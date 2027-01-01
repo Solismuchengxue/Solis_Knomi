@@ -1,7 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { latestUpdate, repoUrl } from "../src/release.ts";
 import * as upload from "../src/firmwareForm.ts";
+
+test("installed WebUI original-image links retain all 15 legacy GIFs", () => {
+    const legacy = new URL("../../firmware/DiverOfDark_KNOMI/data/", import.meta.url);
+    const names = [
+        "AP_Config.gif", "AP_Config_Back.gif", "AfterPrinting.gif", "BTT_LOGO.gif",
+        "BeforePrinting.gif", "Disconnect_Back.gif", "Home.gif", "Print_ok.gif",
+        "Printing.gif", "Standby.gif", "Voron.gif", "bed_temp.gif", "ext_temp.gif",
+        "probing.gif", "qgling.gif",
+    ];
+    assert.deepEqual(readdirSync(legacy).filter(name => name.endsWith(".gif")).sort(), names);
+    const current = readdirSync(new URL("../../data/", import.meta.url));
+    for (const name of names) {
+        assert.ok(current.includes(name), name);
+        const file = new URL(name, legacy);
+        assert.equal(readFileSync(file).toString("ascii", 0, 3), "GIF", name);
+    }
+});
 
 test("loss of the receipt must not implicitly resubmit an upgrade", () => {
     assert.equal(upload.uploadResult(0), "unknown");

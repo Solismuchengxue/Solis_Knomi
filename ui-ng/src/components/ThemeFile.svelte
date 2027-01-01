@@ -91,7 +91,7 @@
     {#if icon && custom}
         <button class="krestore" on:click={() => change()}>{zh ? "恢复默认" : "Restore"}</button>
     {:else if !icon}
-        <p><a href={repoUrl+"/blob/main/firmware/DiverOfDark_KNOMI/data/"+file} target="_blank" rel="noopener noreferrer">{zh ? "查看原图" : "View original"}</a></p>
+        <p><a href={repoUrl+"/blob/main/data/"+file} target="_blank" rel="noopener noreferrer">{zh ? "查看原图" : "View original"}</a></p>
     {/if}
     <button class="kcta kclose" on:click={() => dialog.close()}>{zh ? "关闭" : "Close"}</button>
 </dialog>

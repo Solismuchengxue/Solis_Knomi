@@ -3,7 +3,8 @@
 ## 项目职责
 
 - 本仓库维护 KNOMI V1 在 ESP32-D0WDQ6-V3、4 MB Flash、无 PSRAM 硬件上的固件移植、硬件参考资料和发行说明。
-- 当前固件入口为 `firmware/DiverOfDark_KNOMI/`；用户安装、编译、烧录和恢复方法以根级 `README.md` 为准。
+- 仓库根目录即 PlatformIO 工程，默认构建 `knomiv1-4mb`。用户安装、编译、升级和恢复方法以根级 `README.md` 为准。
+- `data/` 是当前主题原图。`firmware/DiverOfDark_KNOMI/data/` 仅保留旧版 WebUI 链接所需的 15 张原图，不作为第二套工程或构建输入。历史标签的解压路径以对应版本说明为准。
 - `README.md` 保持用户视角。迁移盘点、内部判断和临时维护证据不得写入其中。
 
 ## 负责人和审查机制
@@ -28,13 +29,14 @@
 | 分类 | 资产 | 处理规则 |
 | --- | --- | --- |
 | 必须迁移 | 完整 `.git/`、全部 tracked 文件 | 保留仓库身份、分支、历史和 Git 权威资产；不能默认以重新 clone 代替 |
-| 必须迁移 | `firmware/DiverOfDark_KNOMI/src/generated/` | 当前 `knomiv1-4mb` 禁用自动生成但源码直接引用这些文件；迁移后再决定是否改造生成流程 |
-| 可重建 | `.venv/`、固件 `.pio/`、`ui-ng/node_modules/`、`ui-ng/dist/` | 默认不进入最小载荷；仅在用户明确要求保留现有本地环境时复制 |
+| 必须迁移 | `src/generated/` | 当前 `knomiv1-4mb` 禁用自动生成但源码直接引用这些文件；迁移后再决定是否改造生成流程 |
+| 可重建 | `.venv/`、`.pio/` 内的可重建缓存、`ui-ng/node_modules/`、`ui-ng/dist/` | 默认不进入最小载荷；仅在用户明确要求保留现有本地环境时复制 |
 | 可重新下载 | `esptool-windows-amd64/` | 默认不进入最小载荷；重新获取前仍需用户批准下载 |
 | 需单独批准 | `esp_flash_download_tool/` | 包含下载工具、本地固件和 `solis_knomi.conf`；不得仅按缓存处理 |
+| 需单独批准 | `release/local/`、`.pio/` 内的发行包、候选、调试产物、回退包及验证记录 | 不作为缓存清理；先核验清单与恢复路径 |
 | 需单独批准 | `release/flash_tool_v1_0_1.zip` | 本地发行物；在确认远端或其他归档存在同哈希副本前，不得删除 |
-| 需单独批准 | `firmware/DiverOfDark_KNOMI/rs-flasher/static/` | 包含供刷写器使用的固件段；不得假定均可从当前源码无损重建 |
-| 需单独批准 | 根目录和固件目录下的 `.vscode/` | 本地 IDE 设置，不属于运行载荷；由用户决定是否迁移 |
+| 需单独批准 | `tools/rs-flasher/static/` | 包含供刷写器使用的固件段；不得假定均可从当前源码无损重建 |
+| 需单独批准 | 根目录 `.vscode/` | 本地 IDE 设置，不属于运行载荷；由用户决定是否迁移 |
 
 迁移、另存或排除任何 ignored 资产前，必须记录文件数、总大小和关键文件哈希，并由用户批准具体范围。不得在同一步骤中复制新路径和删除旧路径。
 
